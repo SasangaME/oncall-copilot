@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 340" width="1120" height="340" role="img" aria-labelledby="title" font-family="Helvetica, Arial, sans-serif" fill="#333333">
+<title id="title">Access control</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10L3 5Z" fill="#333333"/></marker></defs>
+<rect width="1120" height="340" fill="#ffffff"/>
+<path d="M160 160L230 160" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M300 110L300 70" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M230 45L95 45L95 130" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M370 160L445 160" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M530 210L530 265" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M615 160L690 160" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M775 210L775 265" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M860 160L930 160" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<rect x="30" y="130" width="130" height="60" rx="8" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/><text x="95.0" y="164.5" text-anchor="middle" font-size="13" font-weight="bold">Browser</text>
+<rect x="230" y="20" width="140" height="50" rx="8" fill="#e1d5e7" stroke="#9673a6" stroke-width="1.5"/><text x="300.0" y="49.5" text-anchor="middle" font-size="13" font-weight="bold">Identity provider</text>
+<path d="M300.0 110L370 160.0L300.0 210L230 160.0Z" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/><text x="300.0" y="164.5" text-anchor="middle" font-size="13" font-weight="bold">Signed in?</text>
+<path d="M530.0 110L615 160.0L530.0 210L445 160.0Z" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/><text x="530.0" y="156" text-anchor="middle" font-size="13" font-weight="bold">Approve</text><text x="530.0" y="173" text-anchor="middle" font-size="13" font-weight="bold">or reject?</text>
+<rect x="450" y="265" width="160" height="50" rx="8" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/><text x="530.0" y="294.5" text-anchor="middle" font-size="13">Ask, view status</text>
+<path d="M775.0 110L860 160.0L775.0 210L690 160.0Z" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/><text x="775.0" y="156" text-anchor="middle" font-size="13" font-weight="bold">In approver</text><text x="775.0" y="173" text-anchor="middle" font-size="13" font-weight="bold">group?</text>
+<rect x="705" y="265" width="140" height="50" rx="8" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/><text x="775.0" y="294.5" text-anchor="middle" font-size="13">403 Forbidden</text>
+<rect x="930" y="130" width="160" height="60" rx="8" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/><text x="1010.0" y="156" text-anchor="middle" font-size="13" font-weight="bold">Agent resumes</text><text x="1010.0" y="173" text-anchor="middle" font-size="13">decision recorded</text>
+<rect x="290.7" y="82" width="18.6" height="16" fill="#ffffff"/><text x="300" y="94" text-anchor="middle" font-size="12">no</text>
+<rect x="137.95" y="37" width="50.1" height="16" fill="#ffffff"/><text x="163" y="49" text-anchor="middle" font-size="12">session</text>
+<rect x="392.55" y="152" width="24.9" height="16" fill="#ffffff"/><text x="405" y="164" text-anchor="middle" font-size="12">yes</text>
+<rect x="520.7" y="228" width="18.6" height="16" fill="#ffffff"/><text x="530" y="240" text-anchor="middle" font-size="12">no</text>
+<rect x="637.55" y="152" width="24.9" height="16" fill="#ffffff"/><text x="650" y="164" text-anchor="middle" font-size="12">yes</text>
+<rect x="765.7" y="228" width="18.6" height="16" fill="#ffffff"/><text x="775" y="240" text-anchor="middle" font-size="12">no</text>
+<rect x="879.55" y="152" width="24.9" height="16" fill="#ffffff"/><text x="892" y="164" text-anchor="middle" font-size="12">yes</text>
+</svg>

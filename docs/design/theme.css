@@ -1,0 +1,40 @@
+/* Theme shared by docs/design/web-ui.svg and the React frontend. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #141b24;
+  --panel: #19222d;
+  --raised: #222e3b;
+  --border: #324253;
+
+  /* Text */
+  --text: #e8edf2;
+  --text-muted: #9fb0c0;
+
+  /* Actions, links and approval requests */
+  --accent: #82b9ee;
+  --on-accent: #0e1a27;
+
+  /* Service health: always paired with an icon and a label */
+  --healthy: #68c596;
+  --degraded: #f0b656;
+  --down: #f58a7b;
+  --unknown: #9fb0c0;
+
+  /* Type */
+  --font: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+  --size-small: 13px;
+  --size-label: 14px;
+  --size-body: 15px;
+  --size-title: 20px;
+
+  /* Layout */
+  --header-height: 56px;
+  --services-width: 264px;
+  --evidence-width: 360px;
+  --gutter: 24px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+}
