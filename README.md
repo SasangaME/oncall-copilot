@@ -23,13 +23,14 @@ Prometheus metrics and the Kubernetes API. A simulated mode runs with Docker Com
 [Deployment and configuration](docs/deployment.md) for each option.
 
 > **Status:** in development. The documentation describes the design; the application code has not
-> been added to the repository yet.
+> been added to the repository yet. See the [milestones](docs/milestones.md) for the build plan.
 
 | Document | Contents |
 |---|---|
 | [Design](docs/design.md) | Architecture, data model, API, design decisions, full safety model and project layout |
 | [Evaluation](docs/evaluation.md) | Eval set, harness, metrics and targets |
 | [Deployment and configuration](docs/deployment.md) | All settings, the local `kind` cluster and Amazon EKS |
+| [Milestones](docs/milestones.md) | Build order, tasks and completion tests up to the first release |
 
 ## The problem
 
@@ -73,9 +74,9 @@ The mockup and the React frontend share one set of colors, type sizes and layout
 
 This section is an overview. The [design document](docs/design.md) has the full details.
 
-![System overview: the React web app sends messages and decisions to FastAPI and receives server-sent events; FastAPI and the terminal client both use the LangGraph agent, which stores its state in PostgreSQL](docs/diagrams/system-overview.svg)
+![System overview: the React web UI sends messages and decisions to FastAPI and receives server-sent events; FastAPI uses the LangGraph agent, which stores its state in PostgreSQL](docs/diagrams/system-overview.svg)
 
-Both clients run the same agent. The graph below shows what happens inside it:
+The graph below shows what happens inside the agent:
 
 ![Agent architecture: the agent node calls tools to search runbooks, read service status and restart services, on simulated or live infrastructure; each restart needs the engineer's approval, and a rejection goes back to the model](docs/diagrams/agent-architecture.svg)
 
@@ -172,6 +173,8 @@ To monitor real workloads, see [Monitor a local cluster](docs/deployment.md#moni
   this project makes no claim about faster recovery.
 
 ## Roadmap
+
+These are ideas for after the first release. The [milestones](docs/milestones.md) cover the work up to it.
 
 - [ ] Evaluation cases taken from live faults in the `kind` cluster
 - [ ] Hybrid retrieval that combines BM25 with vector search

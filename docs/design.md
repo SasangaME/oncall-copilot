@@ -10,9 +10,9 @@ overview and the quick start. Refer also to [Evaluation](evaluation.md) and
 
 ## Architecture
 
-![System overview: the React web app sends messages and decisions to FastAPI and receives server-sent events. FastAPI and the terminal client use the LangGraph agent. The agent keeps its state in PostgreSQL.](diagrams/system-overview.svg)
+![System overview: the React web UI sends messages and decisions to FastAPI and receives server-sent events. FastAPI uses the LangGraph agent. The agent keeps its state in PostgreSQL.](diagrams/system-overview.svg)
 
-The web app and the terminal client use the same agent. This graph shows the steps in the agent:
+This graph shows the steps in the agent:
 
 ![Agent architecture: the agent node calls tools to search runbooks, read the service status and restart services. The infrastructure is simulated or live. The engineer must approve each restart. A rejection goes back to the model.](diagrams/agent-architecture.svg)
 
@@ -275,48 +275,60 @@ A control in a prompt can fail. For this reason, the engineer makes the final de
 
 ## Project layout
 
+The repository has one folder for each main part: `backend/`, `frontend/` and `infra/`. This is the target
+layout. Create each folder when a [milestone](milestones.md) uses it.
+
 ```text
-docker-compose.yml      # frontend, backend, migrations and PostgreSQL
-Makefile                # evaluation, cluster, deployment and fault commands
-.env.example            # configuration template
-
-demo/                   # checkout-api, payments-worker, Redis and fault scripts
-evals/
-├── cases/              # eval set, one folder per runbook collection
-├── runbooks/           # public runbooks, with their licenses and source commits
-├── run.py              # runner and approval responses
-├── scorers.py          # code checks and LLM judge
-└── reports/            # generated, not committed
-
-deploy/keycloak/        # local realm with demo users and groups
-deploy/helm/            # chart with values for kind and EKS, including RBAC
-infra/terraform/        # AWS resources
-
-src/oncall_copilot/
-├── Dockerfile          # backend image, including the runbook index
-├── migrations/         # Alembic migrations and sample services
-├── infra/              # InfrastructureProvider: simulated and Kubernetes versions
-├── auth.py             # sign-in, sessions and role checks
-├── notifications.py    # outbox sender and Slack messages
-├── db.py               # service catalog and restart records
-├── llm.py              # ChatClaudeCLI: the Claude Code CLI as a LangChain chat model
-├── config.py           # provider and database settings, chat_model() factory, embeddings, vector store
-├── runbooks/           # Markdown runbooks
-├── ingest.py           # runbooks → chunks → Chroma
-├── rag_chain.py        # RAG chain with cited, validated answers
-├── crag_graph.py       # corrective RAG workflow
-├── tools.py            # runbook search, service status, restart
-├── agent.py            # agent with memory and an approval gate
-├── agent_prebuilt.py   # the same agent built with create_agent
-└── api.py              # FastAPI endpoints and event streaming
+backend/
+├── pyproject.toml          # Python dependencies
+├── Dockerfile              # backend image, including the runbook index
+├── src/oncall_copilot/
+│   ├── api/                # FastAPI endpoints, event streaming, sign-in, sessions and role checks
+│   ├── agent/              # agent with an approval gate, the create_agent version, and the tools
+│   ├── rag/                # ingestion, RAG chain and corrective RAG workflow
+│   ├── llm/                # chat_model() factory and ChatClaudeCLI
+│   ├── providers/          # InfrastructureProvider: simulated and Kubernetes versions
+│   ├── notifications/      # outbox sender and Slack messages
+│   ├── db/                 # service catalog and restart records
+│   ├── runbooks/           # Markdown runbooks
+│   └── config.py           # settings from environment variables
+├── migrations/             # Alembic migrations and sample services
+├── evals/
+│   ├── cases/              # eval set, one folder per runbook collection
+│   ├── runbooks/           # public runbooks, with their licenses and source commits
+│   ├── run.py              # runner and approval responses
+│   ├── scorers.py          # code checks and LLM judge
+│   └── reports/            # generated, not committed
+└── tests/                  # unit tests
 
 frontend/
 ├── src/
-│   ├── components/     # sign-in, service list, chat, approval card, evidence panel
-│   ├── api.ts          # requests and event-stream parsing
+│   ├── components/         # sign-in, service list, chat, approval card, evidence panel
+│   ├── api.ts              # requests and event-stream parsing
 │   └── App.tsx
-├── Dockerfile          # builds the React app and serves it with nginx
-├── nginx.conf          # serves the app and forwards /api to the backend
+├── Dockerfile              # builds the React app and serves it with nginx
+├── nginx.conf              # serves the app and forwards /api to the backend
 ├── package.json
 └── vite.config.ts
+
+infra/
+├── terraform/              # AWS resources
+├── helm/                   # chart with values for kind and EKS, including RBAC
+└── keycloak/               # local realm with demo users and groups
+
+demo/                       # checkout-api, payments-worker, Redis and fault scripts
+docs/                       # design, evaluation, deployment, milestones and diagrams
+.github/workflows/          # unit tests and retrieval evaluation on each pull request
+docker-compose.yml          # frontend, backend, migrations, PostgreSQL and Keycloak
+Makefile                    # evaluation, cluster, deployment and fault commands
+.env.example                # configuration template
 ```
+
+These are the reasons for this layout:
+
+- **Separate builds:** The backend and the frontend each have their own dependencies, Dockerfile and build
+  context. Thus, an image build does not include the full repository.
+- **One location for infrastructure:** `infra/` contains the Terraform, Helm and Keycloak files. The Python code
+  for `InfrastructureProvider` is in `providers/`, so the two names are different.
+- **Evaluation in the backend:** The runner calls the agent graph directly. For this reason, it uses the same
+  Python environment as the backend.
