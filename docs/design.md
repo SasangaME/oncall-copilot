@@ -1,0 +1,322 @@
+# On-Call Copilot: design
+
+This document describes the system and gives the reasons for its design. The [README](../README.md) gives an
+overview and the quick start. Refer also to [Evaluation](evaluation.md) and
+[Deployment and configuration](deployment.md).
+
+**Contents:** [Architecture](#architecture) · [Data model](#data-model) · [API](#api) ·
+[Model provider layer](#model-provider-layer) · [Three levels of control](#three-levels-of-control) ·
+[Design decisions](#design-decisions) · [Safety model](#safety-model) · [Project layout](#project-layout)
+
+## Architecture
+
+![System overview: the React web app sends messages and decisions to FastAPI and receives server-sent events. FastAPI and the terminal client use the LangGraph agent. The agent keeps its state in PostgreSQL.](diagrams/system-overview.svg)
+
+The web app and the terminal client use the same agent. This graph shows the steps in the agent:
+
+![Agent architecture: the agent node calls tools to search runbooks, read the service status and restart services. The infrastructure is simulated or live. The engineer must approve each restart. A rejection goes back to the model.](diagrams/agent-architecture.svg)
+
+| Layer | Implementation |
+|---|---|
+| Frontend | React and TypeScript. Vite builds the app |
+| API | FastAPI. It sends the progress of the agent as server-sent events |
+| Orchestration | LangGraph `StateGraph`, `ToolNode` and conditional edges |
+| Model | Claude, through a provider layer: `ChatAnthropic` (API) or `ChatClaudeCLI` (Claude Code) |
+| Retrieval | Chroma with cosine distance. FastEmbed calculates the `BAAI/bge-small-en-v1.5` embeddings locally |
+| Ingestion | Divides runbooks at each Markdown heading. The maximum chunk size is 800 characters, with a 100-character overlap |
+| Structured output | Pydantic models, converted to JSON Schema |
+| Memory and approval | LangGraph PostgreSQL checkpointer, `interrupt` and `Command(resume=...)` |
+| Access control | OpenID Connect sign-in with viewer and approver roles. Keycloak locally, and Amazon Cognito on EKS |
+| Monitoring | Prometheus for metrics. The Kubernetes API for workload state, logs and restarts |
+| Notifications | Slack incident channel. The messages come from an outbox table in PostgreSQL |
+| Data | PostgreSQL. Alembic migrations control the schema |
+| Packaging | One image for the frontend and one for the backend. Docker Compose, a Helm chart, and Terraform for AWS |
+
+### Infrastructure monitoring
+
+The tools of the agent call one interface, `InfrastructureProvider`. The `INFRA_PROVIDER` variable selects the
+implementation of this interface.
+
+![Infrastructure monitoring: the status and restart tools call InfrastructureProvider. This interface uses sample data in PostgreSQL, or it uses Prometheus and the Kubernetes API to monitor and restart the demo services.](diagrams/infrastructure-monitoring.svg)
+
+| | `simulated` (default) | `kubernetes` |
+|---|---|---|
+| Metrics | Sample values in PostgreSQL | Prometheus: latency, error rate, memory and evictions |
+| Workload state | Sample values in PostgreSQL | Kubernetes API: readiness, crash reason and recent logs |
+| Restart | Changes a database record | Does a rolling restart of the Deployment |
+| After a restart | Reports the new record | Waits for the end of the rollout, then reads the metrics again |
+
+The demo workloads are small versions of `checkout-api` and `payments-worker`. There is also a real Redis
+instance with `redis_exporter`.
+
+A fault script fills Redis until Redis evicts carts. This makes `checkout-api` slow. The agent then has a real
+fault to diagnose. After the restart, the metrics show if the fault is gone.
+
+### Access control
+
+Sign-in is mandatory in all deployments, also in local deployments. No setting can disable it. If you do not
+configure the identity provider, the backend does not start.
+
+![Access control: a browser without a session goes to the identity provider. Users who are signed in can ask questions and see the status. Only members of the approver group can approve or reject a restart. Other users get 403 Forbidden.](diagrams/access-control.svg)
+
+| Action | Viewer | Approver |
+|---|---|---|
+| See the service status | Yes | Yes |
+| Ask the agent questions | Yes | Yes |
+| Open conversations | Only their own | All, so that engineers can hand over an incident |
+| Approve or reject a restart | No | Yes |
+
+The groups in the identity provider give the roles. If a user is not in one of the two groups, the app refuses
+access.
+
+### Slack notifications
+
+The on-call policy tells engineers to write the reason for each restart in the incident channel. The app does
+this automatically. It also keeps its own record in PostgreSQL.
+
+![Slack notifications: the app saves each restart event and its notification in PostgreSQL. A sender posts the notification to the Slack incident channel. If there is a failure, the sender tries again. The message has a link to the web app, where an approver makes the decision.](diagrams/slack-notifications.svg)
+
+| Event | Slack message |
+|---|---|
+| Approval requested | The service, the reason, the runbook, the person who asked, and a link to the request |
+| Approved or rejected | The person who made the decision, and their note if there is one |
+| Restart finished | The result (succeeded, failed or cancelled) and the service status after the restart |
+
+The first message starts a Slack thread. The app posts subsequent messages about the same restart as replies in
+that thread.
+
+Approvers make their decisions in the web app, because the web app examines their role. Slack is optional.
+Without Slack, the app still saves each event.
+
+### Deployment
+
+All environments use the same two images. `kind` and EKS also use the same Helm chart, but each has its own
+values file.
+
+![Deployment: Docker Compose operates the app with simulated services. A local kind cluster contains the app, PostgreSQL, the demo services and Prometheus. On AWS, EKS contains the app, the demo services and Prometheus. Amazon RDS supplies PostgreSQL, and a load balancer supplies HTTPS.](diagrams/deployment.svg)
+
+| | Quick start | Local cluster | Cloud |
+|---|---|---|---|
+| Platform | Docker Compose | `kind` | Amazon EKS |
+| Infrastructure | Simulated | Live demo workloads | Live demo workloads |
+| PostgreSQL | Container | In the cluster | Amazon RDS |
+| Images | Built locally | Loaded into `kind` | Amazon ECR |
+| Secrets | `.env` file | Kubernetes Secret, created from `.env` | AWS Secrets Manager |
+| Network access | `127.0.0.1` only | Port forward to `127.0.0.1` | HTTPS through an Application Load Balancer |
+| Sign-in | Keycloak with demo users | Keycloak with demo users | Amazon Cognito, or a different OpenID Connect provider |
+| Claude access | Claude Code or the Anthropic API | Claude Code or the Anthropic API | Anthropic API |
+
+In simulated mode, you can also use the two images on other container services. The container service must have
+access to a PostgreSQL database and an OpenID Connect provider.
+
+## Data model
+
+| PostgreSQL tables | Contents |
+|---|---|
+| `services` | Service catalog: workload name, metric queries and health thresholds. It also contains the sample status for simulated mode |
+| `restarts` | One row for each decision: approval ID, service, reason, approver, outcome (`rejected`, `cancelled`, `pending`, `succeeded` or `failed`) and time |
+| `notifications` | Outbox: approval ID, event, message, delivery status, number of attempts and Slack thread ID |
+| `conversations` | Owner and creation time of each thread |
+| `sessions` | Hashed session ID, user, groups and expiry time |
+| LangGraph checkpoint tables | Conversation state and pending approvals for each thread |
+
+The runbook index is not in PostgreSQL. It is in the backend image. If you change a runbook, you must build a
+new image.
+
+## API
+
+| Endpoint | Function |
+|---|---|
+| `GET /api/auth/login`, `GET /api/auth/callback` | Sign in through the identity provider |
+| `POST /api/auth/logout` | End the session |
+| `GET /api/me` | Get the current user and role |
+| `GET /api/services` | Get the current status of each service: `healthy`, `degraded`, `down` or `unknown` |
+| `POST /api/threads/{thread_id}/messages` | Send a message, and get a stream of the progress of the agent |
+| `POST /api/threads/{thread_id}/decisions` | Approve or reject a pending restart, and get a stream of the remaining steps. Approvers only |
+
+You can use the sign-in endpoints without a session. All other endpoints return `401` if there is no valid session.
+They return `403` if the role of the user does not permit the action.
+
+The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
+`message`, `error` and `done`.
+
+## Model provider layer
+
+The chain, the workflow and the agents get their model from one factory, `chat_model()`. The factory reads the
+configuration and returns a LangChain `BaseChatModel`. Thus, no other module knows which provider the app uses.
+
+![Model provider layer: chat_model() reads LLM_PROVIDER and LLM_MODEL. It then returns ChatAnthropic for the Anthropic API or ChatClaudeCLI for claude -p.](diagrams/model-provider-layer.svg)
+
+| | `claude-code` (default) | `anthropic` |
+|---|---|---|
+| Authentication | Claude subscription token | `ANTHROPIC_API_KEY` |
+| Tool calls | Emulated with a JSON Schema | Native |
+| Overhead | Starts a CLI process for each call | Sends a direct HTTP request |
+| Recommended use | Local development without an API key | Deployed or shared use |
+
+## Three levels of control
+
+Three designs use the same runbooks. Each design gives the model more freedom than the one before it.
+
+| Design | What selects the next step | Recommended use |
+|---|---|---|
+| **RAG chain** | Nothing: there is one fixed sequence | Direct questions that need an answer with citations |
+| **Corrective RAG workflow** | Code, which uses the relevance grade from the model | Vague questions that need a better search query |
+| **Tool-calling agent** | The model, in limits that the code sets | Incidents that include more than one service |
+
+The corrective RAG workflow gives a grade to the text that it retrieves. If the text is not relevant, the
+workflow writes a new query and tries again. After two attempts, it tells the user that the answer is not in the
+runbooks.
+
+![Corrective RAG workflow: retrieve the text, then grade its relevance. If the text is relevant, generate the answer. After the first failure, write a new query and try again. After the second failure, stop.](diagrams/corrective-rag.svg)
+
+## Design decisions
+
+### Models and agents
+
+**One interface, two providers.** The callers use only `invoke`, `bind_tools` and `with_structured_output`. The
+two providers support these methods. To change the provider, you change the configuration and not the code. If
+the provider is unknown or the API key is missing, the program stops at startup. It does not stop during an
+incident.
+
+**A custom chat model for the Claude Code CLI.** `claude -p` accepts one prompt and cannot call Python tools in
+the same process. `ChatClaudeCLI` writes the message history as a tagged transcript. It uses a JSON Schema to
+make sure that each reply is a list of tool calls or a final answer. Thus, the CLI has the same interface as
+`ChatAnthropic`.
+
+**No service names in the prompts.** The service catalog gives the service names, metrics and thresholds. The
+runbooks give the procedures. A different team can supply these two items and use the agent. The evaluation tests
+this condition.
+
+**Chunks from headings.** Each runbook section is a full procedure. For this reason, headings are better chunk
+limits than a fixed length. Each chunk keeps the name of its source file for citations.
+
+**A manual graph and a prebuilt graph.** The project has two versions of the agent. One version is an explicit
+`StateGraph`, which shows each transition. The other version uses `create_agent` from LangChain. It is shorter,
+and it moves the approval from the tool to reusable middleware.
+
+### Approvals and restarts
+
+**Approval in code, not in the prompt.** The restart tool calls `interrupt()` before it makes a change. The graph
+saves its state and stops until the engineer responds. Thus, a model that ignores its instructions cannot
+restart a service without approval.
+
+**One approval for one request.** Each pending restart has its own ID, and each decision must include this ID.
+The API rejects a decision if it is too old, is a duplicate, or is for a different restart. Thus, a double click
+or an old browser tab cannot approve the wrong action.
+
+**Side effects only after the interrupt.** When LangGraph resumes an interrupted node, it starts again from the
+first line of the node. A change before `interrupt()` would thus occur two times.
+
+**A second status check before the restart.** Conditions can change while a restart waits for approval. The app
+reads the status again after the approval. If the service is healthy again, the app cancels the restart.
+
+**Safe restart attempts.** A database transaction cannot include a call to Kubernetes. For this reason, the app
+first records the restart as `pending`. It records the outcome after the restart. To start the rollout, the app
+writes the approval ID to a pod template annotation. If the backend crashes and tries again, the annotation
+already has this value. Kubernetes then does not start a second rollout.
+
+### Sign-in and sessions
+
+**Sign-in in the app, not at the load balancer.** The access rules are then the same on a laptop, on `kind` and
+on EKS. The backend also knows who makes each request. You can use any OpenID Connect provider.
+
+**No tokens in the browser.** The backend completes the sign-in with the authorization code flow and PKCE. The
+browser gets only a session cookie with the `HttpOnly`, `Secure` and `SameSite=Lax` attributes. PostgreSQL
+contains the sessions, so all replicas accept them and you can revoke them. A session expires after eight hours.
+
+**The approver comes from the session.** The backend records the user who is signed in and made the decision. It
+never uses a name or a role from the request body or from the model.
+
+### State, events and monitoring
+
+**Save first, then notify.** The app saves a decision and its Slack notification in the same transaction. A
+background sender in the backend then posts the notification. If Slack is not available, the restart continues
+and the sender tries again. If the backend stops immediately after it posts a message, the message can occur two
+times. A duplicate message is better than a lost message.
+
+**Server-sent events, not WebSockets.** Progress goes only from the server to the browser. Messages and decisions
+are usual `POST` requests. The frontend reads the streams with `fetch`, because `EventSource` in the browser
+supports only `GET`.
+
+**State in PostgreSQL, not in the containers.** A container can stop at any time, also while a restart waits for
+approval. PostgreSQL keeps the checkpoints. Thus, the approval is still there when a new container starts. Any
+backend replica can continue the conversation.
+
+**Missing data is not good news.** If the app cannot connect to Prometheus or the Kubernetes API, it reports the
+service as `unknown`. It never reports the service as healthy.
+
+**The same Prometheus configuration locally and on EKS.** Prometheus operates in the cluster in the two
+environments. Thus, the cloud uses the same queries and health thresholds that you tested on `kind`.
+
+## Safety model
+
+| Risk | Control | Enforced by |
+|---|---|---|
+| A restart without approval | The graph stops at `interrupt()`. Only an explicit approval lets it continue | Code |
+| Approval of the wrong restart | Each decision must agree with a pending approval ID | Code |
+| The same restart occurs two times | The approval ID is unique in the `restarts` table and in the pod template annotation | Database and Kubernetes |
+| A restart that uses old information | The app reads the status again after the approval | Code |
+| Changes to other workloads | The service account can change only the specified demo Deployments | Kubernetes RBAC |
+| Approval by a person without permission | The server examines the approver role for each decision | Code |
+| A forged request from a different website | The cookie has the `SameSite` attribute, and the app examines the `Origin` header of each `POST` | Browser and code |
+| A user reads the conversation of a different person | The app examines the owner of the thread for each request | Code |
+| Model text that notifies all the Slack channel | The app escapes special characters, so mentions such as `@channel` have no effect | Code |
+| Endless loops | The workflow has a retry limit. The agents have limits for steps or model calls | Code |
+| An unknown service name | The tool returns the valid names, so the model can correct its error | Code |
+| Invented procedures | The prompt tells the model to answer only from runbooks and to cite the file | Prompt |
+| A restart that the runbook does not recommend | The prompt tells the model to obey the runbook exactly | Prompt |
+
+Kubernetes does not have a separate permission for a restart. A rolling restart must have the `patch` permission
+on the Deployment. This permission also lets the app make other changes. For this reason, the backend sends only
+the restart annotation.
+
+A control in a prompt can fail. For this reason, the engineer makes the final decision on each restart.
+
+## Project layout
+
+```text
+docker-compose.yml      # frontend, backend, migrations and PostgreSQL
+Makefile                # evaluation, cluster, deployment and fault commands
+.env.example            # configuration template
+
+demo/                   # checkout-api, payments-worker, Redis and fault scripts
+evals/
+├── cases/              # eval set, one folder per runbook collection
+├── runbooks/           # public runbooks, with their licenses and source commits
+├── run.py              # runner and approval responses
+├── scorers.py          # code checks and LLM judge
+└── reports/            # generated, not committed
+
+deploy/keycloak/        # local realm with demo users and groups
+deploy/helm/            # chart with values for kind and EKS, including RBAC
+infra/terraform/        # AWS resources
+
+src/oncall_copilot/
+├── Dockerfile          # backend image, including the runbook index
+├── migrations/         # Alembic migrations and sample services
+├── infra/              # InfrastructureProvider: simulated and Kubernetes versions
+├── auth.py             # sign-in, sessions and role checks
+├── notifications.py    # outbox sender and Slack messages
+├── db.py               # service catalog and restart records
+├── llm.py              # ChatClaudeCLI: the Claude Code CLI as a LangChain chat model
+├── config.py           # provider and database settings, chat_model() factory, embeddings, vector store
+├── runbooks/           # Markdown runbooks
+├── ingest.py           # runbooks → chunks → Chroma
+├── rag_chain.py        # RAG chain with cited, validated answers
+├── crag_graph.py       # corrective RAG workflow
+├── tools.py            # runbook search, service status, restart
+├── agent.py            # agent with memory and an approval gate
+├── agent_prebuilt.py   # the same agent built with create_agent
+└── api.py              # FastAPI endpoints and event streaming
+
+frontend/
+├── src/
+│   ├── components/     # sign-in, service list, chat, approval card, evidence panel
+│   ├── api.ts          # requests and event-stream parsing
+│   └── App.tsx
+├── Dockerfile          # builds the React app and serves it with nginx
+├── nginx.conf          # serves the app and forwards /api to the backend
+├── package.json
+└── vite.config.ts
+```
