@@ -78,8 +78,9 @@ this automatically. It also keeps its own record in PostgreSQL.
 
 | Event | Slack message |
 |---|---|
-| Approval requested | The service, the reason, the runbook, the person who asked, and a [link to the request](#get-a-conversation) |
+| Approval requested | The service, the reason, the runbook, the person who asked, the expiry time, and a [link to the request](#get-a-conversation) |
 | Approved or rejected | The person who made the decision, and their note if there is one |
+| Request expired | The service, and that no person made a decision |
 | Restart finished | The result (succeeded, failed or cancelled) and the service status after the restart |
 
 The first message starts a Slack thread. The app posts subsequent messages about the same restart as replies in
@@ -134,17 +135,21 @@ do not read the LangGraph checkpoint.
 | `thread_id` | The conversation that contains the request |
 | `service`, `reason`, `runbook` | The request from the agent |
 | `requested_by`, `requested_at` | The user who sent the message, from the session, and the time of the request |
+| `expires_at` | The time when the request expires. Refer to [Expiry of a request](#expiry-of-a-request) |
 | `status` | One of the values in the next table |
 | `decided_by`, `decided_at`, `note` | The approver, the time and the optional note. Empty until there is a decision |
 | `finished_at`, `detail` | The time of the outcome, and the reason for a failure or a cancellation. Empty until there is an outcome |
 
 | Status | Meaning | Next status |
 |---|---|---|
-| `awaiting_approval` | The request waits for a decision | `pending` or `rejected` |
+| `awaiting_approval` | The request waits for a decision | `pending`, `rejected` or `expired` |
 | `pending` | An approver approved the restart, but there is no outcome yet | `succeeded`, `failed` or `cancelled` |
 | `rejected` | An approver rejected the request | None |
+| `expired` | There was no decision before `expires_at` | None |
 | `cancelled` | The app did not start the restart, because the service was healthy again or the approval was too old | None |
 | `succeeded`, `failed` | The restart is complete | None |
+
+![States of a restart request: a request starts as awaiting_approval. An approval changes it to pending, a rejection changes it to rejected, and no decision changes it to expired. A pending restart changes to succeeded, failed or cancelled.](diagrams/restart-states.svg)
 
 Two partial unique indexes set these limits:
 
@@ -170,17 +175,47 @@ the CLI does not supply one.
    - `pending`: do the [approved restart](#recovery-after-a-crash).
    - `rejected`: give the note to the model.
    - `succeeded`, `failed` or `cancelled`: give the saved outcome to the model. Do not restart the service again.
+   - `expired`: [stop the run](#expiry-of-a-request) without a call to the model.
 
 If the graph resumes but the row is still `awaiting_approval`, the tool stops with an error and does not restart the
 service.
 
-**The decision.** One function records each decision. The API, the terminal client and the evaluation runner all use
-it. In one transaction, it changes the row from `awaiting_approval` to `pending` or `rejected` and adds the
-notification. It changes the row only if the approval ID and the thread ID agree and the status is still
-`awaiting_approval`. If no row changes, the API returns `409`. The graph resumes only after this transaction. Thus,
-if two approvers send a decision at the same time, only the first decision has an effect.
+**The decision.** One function records each decision. The API, the terminal client and the evaluation runner all
+use it. In one transaction, it changes the row from `awaiting_approval` to `pending` or `rejected` and adds the
+notification. It changes the row only if the approval ID and the thread ID agree, the status is still
+`awaiting_approval` and the request did not expire. If no row changes, the API returns `409`. The graph resumes
+only after this transaction. Thus, if two approvers send a decision at the same time, only the first decision has
+an effect.
 
 The `create_agent` version of the agent uses the same ID and the same functions in its middleware.
+
+### Expiry of a request
+
+A request expires 30 minutes after the agent makes it. The evidence for the restart is then old. Also, a request
+without an answer blocks its conversation and all other requests for the service. The `APPROVAL_TIMEOUT_MINUTES`
+variable changes this time. The app writes `expires_at` when it adds the row, so a new setting applies only to new
+requests.
+
+**At the expiry time.** PostgreSQL supplies the time for each check, so the clocks of the replicas have no effect.
+The decision function refuses a decision from this moment. Each backend replica looks for expired requests when it
+starts, and then every 30 seconds. In one transaction, it changes the status to `expired`, adds the Slack
+notification and takes the [run lease](#recovery-after-a-crash). If a decision and the expiry occur at the same
+time, only the first change has an effect. The terminal client does the same check when it starts and before it
+records a decision.
+
+**After the expiry.** The app continues the graph, and the restart tool finds the `expired` status. The graph then
+adds a fixed message and stops: "The request to restart `redis-cache` expired without a decision. Ask again to
+check the current status." It does not call the model. If the model received the result, it could make the same
+request again and again while no person reads the conversation.
+
+The conversation accepts messages again, and other conversations can request a restart of the service. A new request
+needs a new approval. No person can open an expired request again or make its time longer.
+
+**No withdrawal.** The person who made a request cannot withdraw it. An approver can reject it at any time, and the
+expiry limits the wait if no approver is available.
+
+There are two different time limits. `expires_at` limits the time before a decision. The 10-minute limit in
+[Recovery after a crash](#recovery-after-a-crash) limits the time between an approval and the start of the restart.
 
 ### Two requests for one service
 
@@ -201,7 +236,7 @@ conversation of a different person. An approver can open the active request from
 |---|---|
 | Two requests at the same time | The index accepts one request and refuses the other |
 | A request while a different request waits or a restart is in progress | The app refuses the new request |
-| A request after a rejection or an outcome | The app accepts the request. It needs its own approval |
+| A request after a rejection, an expiry or an outcome | The app accepts the request. It needs its own approval |
 | Requests for different services in different conversations | The app accepts the two requests |
 
 The app does not keep a queue, and it does not tell the second conversation about the outcome. The engineer can ask
@@ -267,7 +302,8 @@ steps:
 3. Clear the lease, so that the engineer can continue the conversation.
 
 If a run stopped before its last step, the next message first continues the saved run. The app then adds the new
-message. Thus, each tool call in the conversation has a result.
+message. Thus, each tool call in the conversation has a result. If the saved run stops for an approval, the app does
+not add the message. It tells the user to send the message again after the decision.
 
 ## API
 
@@ -284,10 +320,10 @@ message. Thus, each tool call in the conversation has a result.
 You can use the sign-in endpoints without a session. All other endpoints return `401` if there is no valid session.
 They return `403` if the role of the user does not permit the action.
 
-The decision endpoint returns `409` if the approval ID is not for a pending approval in this conversation. The
-message endpoint returns `409` while the conversation has a pending approval, because the graph waits for the
-decision. The two endpoints also return `409` with the code `run_active` while another run has the [run
-lease](#recovery-after-a-crash).
+The decision endpoint returns `409` if the approval ID is not for a pending approval in this conversation, or if
+the request expired. The message endpoint returns `409` while the conversation has a pending approval, because the
+graph waits for the decision. The two endpoints also return `409` with the code `run_active` while another run has
+the [run lease](#recovery-after-a-crash).
 
 The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
 `message`, `error` and `done`.
@@ -316,7 +352,8 @@ The web app calls `GET /api/threads/{thread_id}` when it opens a conversation th
     "reason": "Redis evicts carts because its memory is full",
     "runbook": "redis-cache.md",
     "requested_by": "sam@example.com",
-    "requested_at": "2026-01-15T09:12:41Z"
+    "requested_at": "2026-01-15T09:12:41Z",
+    "expires_at": "2026-01-15T09:42:41Z"
   }
 }
 ```
@@ -475,6 +512,7 @@ environments. Thus, the cloud uses the same queries and health thresholds that y
 | The same restart occurs two times | The approval ID is unique in the `restarts` table and in the pod template annotation | Database and Kubernetes |
 | Two conversations restart the same service | A partial unique index permits one active request for each service | Database |
 | A restart that uses old information | The app reads the status again after the approval. It does not start a restart if the approval is more than 10 minutes old | Code |
+| An approval of an old request | The request expires after 30 minutes. The server then refuses the decision | Code and database |
 | A restart that stays `pending` after a crash | A run lease that expired. A backend replica then continues the conversation | Code and database |
 | Changes to other workloads | The service account can change only the specified demo Deployments | Kubernetes RBAC |
 | Approval by a person without permission | The server examines the approver role for each decision | Code |

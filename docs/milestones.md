@@ -37,7 +37,7 @@ The design does not answer these questions. The answers change the database sche
       LangGraph starts the node again.
 - [x] **M0.3** Specify how the app finds and completes a restart that stays `pending` after a crash.
 - [x] **M0.4** Specify what occurs when two conversations request a restart of the same service.
-- [ ] **M0.5** Specify if an approval request expires, and when.
+- [x] **M0.5** Specify if an approval request expires, and when.
 - [ ] **M0.6** Specify the fields of each stream event.
 
 **Completion test:** The [design document](design.md) answers all these questions and has a state diagram for a

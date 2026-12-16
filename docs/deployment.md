@@ -41,6 +41,7 @@ The app reads its settings from environment variables. Docker Compose reads thes
 | `OIDC_VIEWER_GROUP`, `OIDC_APPROVER_GROUP` | `oncall-viewers`, `oncall-approvers` | Give the group for each role |
 | `SLACK_BOT_TOKEN` | none | Gives the Slack app token with the `chat:write` scope. If this variable is empty, Slack is off |
 | `SLACK_CHANNEL_ID` | none | Gives the incident channel. Mandatory when you set a Slack token |
+| `APPROVAL_TIMEOUT_MINUTES` | `30` | Gives the time before a restart request without a decision [expires](design.md#expiry-of-a-request) |
 | `INFRA_PROVIDER` | `simulated` | Selects the infrastructure: `simulated` or `kubernetes` |
 | `PROMETHEUS_URL` | set by the Helm chart | Gives the Prometheus address when `INFRA_PROVIDER=kubernetes` |
 | `TARGET_NAMESPACE` | `demo` | Gives the Kubernetes namespace that the app monitors |

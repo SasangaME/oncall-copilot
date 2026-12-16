@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 330" width="960" height="330" role="img" aria-labelledby="title" font-family="Helvetica, Arial, sans-serif" fill="#333333">
+<title id="title">States of a restart request</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10L3 5Z" fill="#333333"/></marker></defs>
+<rect width="960" height="330" fill="#ffffff"/>
+<path d="M110 75L190 75" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M350 75L520 75" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M235 100L235 265L270 265" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M305 100L305 185L400 185L400 240" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M640 75L800 75" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M610 100L610 165L800 165" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M550 100L550 265L800 265" fill="none" stroke="#333333" stroke-width="1.5" stroke-linejoin="round" marker-end="url(#a)"/>
+<ellipse cx="70" cy="75" rx="40" ry="25" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/><text x="70" y="79.5" text-anchor="middle" font-size="13">Request</text>
+<rect x="190" y="50" width="160" height="50" rx="8" fill="#fff2cc" stroke="#d6b656" stroke-width="1.5"/><text x="270.0" y="79.5" text-anchor="middle" font-size="13" font-weight="bold">awaiting_approval</text>
+<rect x="520" y="50" width="120" height="50" rx="8" fill="#dae8fc" stroke="#6c8ebf" stroke-width="1.5"/><text x="580.0" y="79.5" text-anchor="middle" font-size="13" font-weight="bold">pending</text>
+<rect x="800" y="50" width="120" height="50" rx="8" fill="#d5e8d4" stroke="#82b366" stroke-width="1.5"/><text x="860.0" y="79.5" text-anchor="middle" font-size="13" font-weight="bold">succeeded</text>
+<rect x="800" y="140" width="120" height="50" rx="8" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/><text x="860.0" y="169.5" text-anchor="middle" font-size="13" font-weight="bold">failed</text>
+<rect x="800" y="240" width="120" height="50" rx="8" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/><text x="860.0" y="269.5" text-anchor="middle" font-size="13" font-weight="bold">cancelled</text>
+<rect x="270" y="240" width="80" height="50" rx="8" fill="#f5f5f5" stroke="#666666" stroke-width="1.5"/><text x="310.0" y="269.5" text-anchor="middle" font-size="13" font-weight="bold">expired</text>
+<rect x="360" y="240" width="80" height="50" rx="8" fill="#f8cecc" stroke="#b85450" stroke-width="1.5"/><text x="400.0" y="269.5" text-anchor="middle" font-size="13" font-weight="bold">rejected</text>
+<rect x="405.0" y="67" width="60" height="16" fill="#ffffff"/><text x="435" y="79" text-anchor="middle" font-size="12">approve</text>
+<rect x="376.0" y="204" width="48" height="16" fill="#ffffff"/><text x="400" y="216" text-anchor="middle" font-size="12">reject</text>
+<rect x="199.0" y="172" width="72" height="16" fill="#ffffff"/><text x="235" y="184" text-anchor="middle" font-size="12">no decision</text>
+<rect x="666.0" y="67" width="108" height="16" fill="#ffffff"/><text x="720" y="79" text-anchor="middle" font-size="12">restart complete</text>
+<rect x="660.0" y="157" width="90" height="16" fill="#ffffff"/><text x="705" y="169" text-anchor="middle" font-size="12">restart failed</text>
+<rect x="600.0" y="257" width="150" height="16" fill="#ffffff"/><text x="675" y="269" text-anchor="middle" font-size="12">healthy again, or too old</text>
+</svg>
