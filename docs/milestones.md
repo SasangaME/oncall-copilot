@@ -33,7 +33,7 @@ The design does not answer these questions. The answers change the database sche
 
 - [x] **M0.1** Add a `GET` endpoint that returns a conversation and its pending approval. The Slack link, a page
       refresh and an incident handover use this endpoint.
-- [ ] **M0.2** Specify where the app records a pending approval. Specify how the approval ID stays the same when
+- [x] **M0.2** Specify where the app records a pending approval. Specify how the approval ID stays the same when
       LangGraph starts the node again.
 - [ ] **M0.3** Specify how the app finds and completes a restart that stays `pending` after a crash.
 - [ ] **M0.4** Specify what occurs when two conversations request a restart of the same service.

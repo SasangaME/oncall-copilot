@@ -114,14 +114,66 @@ access to a PostgreSQL database and an OpenID Connect provider.
 | PostgreSQL tables | Contents |
 |---|---|
 | `services` | Service catalog: workload name, metric queries and health thresholds. It also contains the sample status for simulated mode |
-| `restarts` | One row for each decision: approval ID, service, reason, approver, outcome (`rejected`, `cancelled`, `pending`, `succeeded` or `failed`) and time |
+| `restarts` | One row for each restart request, from the request to the outcome. Refer to [Restart requests](#restart-requests) |
 | `notifications` | Outbox: approval ID, event, message, delivery status, number of attempts and Slack thread ID |
 | `conversations` | Owner and creation time of each thread |
 | `sessions` | Hashed session ID, user, groups and expiry time |
-| LangGraph checkpoint tables | Conversation state and pending approvals for each thread |
+| LangGraph checkpoint tables | Conversation state for each thread, and the point where the graph stopped |
 
 The runbook index is not in PostgreSQL. It is in the backend image. If you change a runbook, you must build a
 new image.
+
+### Restart requests
+
+The `restarts` table is the only record of a pending approval. The API, the web app and Slack read this table. They
+do not read the LangGraph checkpoint.
+
+| Column | Contents |
+|---|---|
+| `approval_id` | Primary key |
+| `thread_id` | The conversation that contains the request |
+| `service`, `reason`, `runbook` | The request from the agent |
+| `requested_by`, `requested_at` | The user who sent the message, from the session, and the time of the request |
+| `status` | One of the values in the next table |
+| `decided_by`, `decided_at`, `note` | The approver, the time and the optional note. Empty until there is a decision |
+| `finished_at` | The time of the outcome. Empty until the restart is complete |
+
+| Status | Meaning | Next status |
+|---|---|---|
+| `awaiting_approval` | The request waits for a decision | `pending` or `rejected` |
+| `pending` | An approver approved the restart, but there is no outcome yet | `succeeded`, `failed` or `cancelled` |
+| `rejected` | An approver rejected the request | None |
+| `cancelled` | The service was healthy again after the approval | None |
+| `succeeded`, `failed` | The restart is complete | None |
+
+A partial unique index on `thread_id` permits only one `awaiting_approval` row for each conversation.
+
+**The approval ID.** The app calculates the ID from two values: `uuid5(thread_id, tool_call_id)`. The tool call ID
+is in the model message that requested the restart. LangGraph saves this message in the checkpoint before it starts
+the tool. Thus, the app calculates the same ID each time that the node starts. A new request has a new tool call
+ID, and thus a new approval ID. `ChatClaudeCLI` must make a unique ID for each tool call, because the CLI does not
+supply one.
+
+**The restart tool.** The tool does these steps each time that the node starts:
+
+1. Calculate the approval ID.
+2. In one transaction, add the `awaiting_approval` row and the "Approval requested" notification. If the row
+   already exists, change nothing.
+3. Read the row. If the status is `awaiting_approval`, call `interrupt()`.
+4. After a resume, the node starts again from step 1 and finds the decision in the row. If the status is `pending`,
+   read the service status again, then restart the service or cancel. If the status is `rejected`, give the note to
+   the model.
+
+If the graph resumes but the row is still `awaiting_approval`, the tool stops with an error and does not restart the
+service.
+
+**The decision.** One function records each decision. The API, the terminal client and the evaluation runner all use
+it. In one transaction, it changes the row from `awaiting_approval` to `pending` or `rejected` and adds the
+notification. It changes the row only if the approval ID and the thread ID agree and the status is still
+`awaiting_approval`. If no row changes, the API returns `409`. The graph resumes only after this transaction. Thus,
+if two approvers send a decision at the same time, only the first decision has an effect.
+
+The `create_agent` version of the agent uses the same ID and the same functions in its middleware.
 
 ## API
 
@@ -137,6 +189,10 @@ new image.
 
 You can use the sign-in endpoints without a session. All other endpoints return `401` if there is no valid session.
 They return `403` if the role of the user does not permit the action.
+
+The decision endpoint returns `409` if the approval ID is not for a pending approval in this conversation. The
+message endpoint returns `409` while the conversation has a pending approval, because the graph waits for the
+decision.
 
 The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
 `message`, `error` and `done`.
@@ -174,7 +230,7 @@ The web app calls `GET /api/threads/{thread_id}` when it opens a conversation th
 |---|---|
 | `owner`, `created_at` | The values from the `conversations` table |
 | `items` | The full conversation, with the oldest item first. The types are `user_message`, `tool_call`, `tool_result` and `message`. The last three have the same fields as the stream events with the same names. The example does not show these fields |
-| `pending_approval` | The restart that waits for a decision, or `null`. A conversation has a maximum of one pending approval, so the agent must request restarts one at a time |
+| `pending_approval` | The restart that waits for a decision, or `null`. A conversation has a maximum of one pending approval, so the agent must request restarts one at a time. The data comes from the `awaiting_approval` row in the [`restarts` table](#restart-requests) |
 
 The evidence panel uses the runbook text in the `tool_result` items. Thus, the panel is also correct after a page
 refresh.
@@ -259,14 +315,20 @@ restart a service without approval.
 The API rejects a decision if it is too old, is a duplicate, or is for a different restart. Thus, a double click
 or an old browser tab cannot approve the wrong action.
 
-**Side effects only after the interrupt.** When LangGraph resumes an interrupted node, it starts again from the
-first line of the node. A change before `interrupt()` would thus occur two times.
+**Only a repeatable write before the interrupt.** When LangGraph resumes an interrupted node, it starts again from
+the first line of the node. A change before `interrupt()` would thus occur two times. The only change before
+`interrupt()` is the [request record](#restart-requests). Its ID is always the same, so a second write has no
+effect. The restart itself occurs only after the approval.
+
+**The decision comes from the database, not from the resume value.** The tool reads the decision from the
+`restarts` row. Thus, a resume without a recorded approval cannot restart a service. The approval is also not lost
+if the backend stops between the decision and the resume.
 
 **A second status check before the restart.** Conditions can change while a restart waits for approval. The app
 reads the status again after the approval. If the service is healthy again, the app cancels the restart.
 
-**Safe restart attempts.** A database transaction cannot include a call to Kubernetes. For this reason, the app
-first records the restart as `pending`. It records the outcome after the restart. To start the rollout, the app
+**Safe restart attempts.** A database transaction cannot include a call to Kubernetes. For this reason, the approval
+first changes the restart to `pending`. The app records the outcome after the restart. To start the rollout, the app
 writes the approval ID to a pod template annotation. If the backend crashes and tries again, the annotation
 already has this value. Kubernetes then does not start a second rollout.
 
@@ -294,8 +356,8 @@ are usual `POST` requests. The frontend reads the streams with `fetch`, because 
 supports only `GET`.
 
 **State in PostgreSQL, not in the containers.** A container can stop at any time, also while a restart waits for
-approval. PostgreSQL keeps the checkpoints. Thus, the approval is still there when a new container starts. Any
-backend replica can continue the conversation.
+approval. PostgreSQL keeps the checkpoints and the restart requests. Thus, the approval is still there when a new
+container starts. Any backend replica can continue the conversation.
 
 **Missing data is not good news.** If the app cannot connect to Prometheus or the Kubernetes API, it reports the
 service as `unknown`. It never reports the service as healthy.
@@ -307,7 +369,7 @@ environments. Thus, the cloud uses the same queries and health thresholds that y
 
 | Risk | Control | Enforced by |
 |---|---|---|
-| A restart without approval | The graph stops at `interrupt()`. Only an explicit approval lets it continue | Code |
+| A restart without approval | The graph stops at `interrupt()`. The tool restarts a service only if the `restarts` row has an approval | Code |
 | Approval of the wrong restart | Each decision must agree with a pending approval ID | Code |
 | The same restart occurs two times | The approval ID is unique in the `restarts` table and in the pod template annotation | Database and Kubernetes |
 | A restart that uses old information | The app reads the status again after the approval | Code |
