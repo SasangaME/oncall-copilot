@@ -33,6 +33,7 @@ The app reads its settings from environment variables. Docker Compose reads thes
 | `LLM_MODEL` | `claude-haiku-5-5` | Gives the Claude model ID for the two providers |
 | `ANTHROPIC_API_KEY` | none | Gives the API key. Mandatory when `LLM_PROVIDER=anthropic` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | none | Gives the subscription token. Mandatory when `LLM_PROVIDER=claude-code` |
+| `RUNBOOK_INDEX_DIR` | `data/runbook-index` | Gives the folder of the runbook index. A relative path starts at the working directory |
 | `DATABASE_URL` | set by each deployment | Gives the PostgreSQL connection string |
 | `APP_URL` | `http://localhost:3000` | Gives the public address for sign-in redirects and `Origin` checks |
 | `OIDC_ISSUER_URL` | local Keycloak | Gives the address of the identity provider |

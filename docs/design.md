@@ -518,7 +518,9 @@ runbooks give the procedures. A different team can supply these two items and us
 this condition.
 
 **Chunks from headings.** Each runbook section is a full procedure. For this reason, headings are better chunk
-limits than a fixed length. Each chunk keeps the name of its source file for citations.
+limits than a fixed length. Each chunk keeps the name of its source file for citations. Each chunk also starts
+with the path of its headings, for example `redis-cache > Memory full`. Thus, a search for the service name finds
+the section. This line does not count towards the maximum chunk size.
 
 **A manual graph and a prebuilt graph.** The project has two versions of the agent. One version is an explicit
 `StateGraph`, which shows each transition. The other version uses `create_agent` from LangChain. It is shorter,

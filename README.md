@@ -168,6 +168,16 @@ uv run pytest
 
 uv installs Python 3.13 and the locked dependencies. The same tests run on each pull request.
 
+### Build the runbook index
+
+From `backend/`, run this command again after each change to a runbook:
+
+```bash
+uv run python -m oncall_copilot.rag.index
+```
+
+The first run downloads the embedding model (about 70 MB).
+
 ## Limitations
 
 - **Any approver can approve any restart.** The app does not check who is on call, and an approver can
