@@ -157,6 +157,17 @@ read the [data handling notes](docs/deployment.md#data-handling).
 To monitor real workloads, see [Monitor a local cluster](docs/deployment.md#monitor-a-local-cluster) or
 [Deploy to Amazon EKS](docs/deployment.md#deploy-to-amazon-eks).
 
+### Run the unit tests
+
+Install [uv](https://docs.astral.sh/uv/), then run:
+
+```bash
+cd backend
+uv run pytest
+```
+
+uv installs Python 3.13 and the locked dependencies. The same tests run on each pull request.
+
 ## Limitations
 
 - **Any approver can approve any restart.** The app does not check who is on call, and an approver can

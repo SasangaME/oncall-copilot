@@ -14,7 +14,7 @@ passes.
 | Milestone | Result | Depends on | Status |
 |---|---|---|---|
 | [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | Done |
-| [M1](#m1-answer-questions-from-runbooks) | The app answers questions from the runbooks, with citations | None | Not started |
+| [M1](#m1-answer-questions-from-runbooks) | The app answers questions from the runbooks, with citations | None | In progress |
 | [M2](#m2-agent-with-approval) | The agent restarts a simulated service after an approval | M0, M1 | Not started |
 | [M3](#m3-evaluation-harness) | The harness gives scores for the payments cases | M2 | Not started |
 | [M4](#m4-api-and-sign-in) | The API streams the agent and enforces the roles | M2 | Not started |
@@ -45,7 +45,7 @@ restart.
 
 ## M1: Answer questions from runbooks
 
-- [ ] **M1.1** Set the project dependencies and start the unit tests on each pull request.
+- [x] **M1.1** Set the project dependencies and start the unit tests on each pull request.
 - [ ] **M1.2** Write the four payments runbooks.
 - [ ] **M1.3** Divide the runbooks into chunks and build the Chroma index.
 - [ ] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
