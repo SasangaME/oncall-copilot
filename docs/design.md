@@ -78,7 +78,7 @@ this automatically. It also keeps its own record in PostgreSQL.
 
 | Event | Slack message |
 |---|---|
-| Approval requested | The service, the reason, the runbook, the person who asked, and a link to the request |
+| Approval requested | The service, the reason, the runbook, the person who asked, and a [link to the request](#get-a-conversation) |
 | Approved or rejected | The person who made the decision, and their note if there is one |
 | Restart finished | The result (succeeded, failed or cancelled) and the service status after the restart |
 
@@ -131,6 +131,7 @@ new image.
 | `POST /api/auth/logout` | End the session |
 | `GET /api/me` | Get the current user and role |
 | `GET /api/services` | Get the current status of each service: `healthy`, `degraded`, `down` or `unknown` |
+| `GET /api/threads/{thread_id}` | Get a conversation and its pending approval. Only the owner and approvers |
 | `POST /api/threads/{thread_id}/messages` | Send a message, and get a stream of the progress of the agent |
 | `POST /api/threads/{thread_id}/decisions` | Approve or reject a pending restart, and get a stream of the remaining steps. Approvers only |
 
@@ -139,6 +140,59 @@ They return `403` if the role of the user does not permit the action.
 
 The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
 `message`, `error` and `done`.
+
+### Get a conversation
+
+The web app calls `GET /api/threads/{thread_id}` when it opens a conversation that already exists:
+
+- **Page refresh:** the app shows the conversation and the approval card again.
+- **Slack link:** an approver opens the request from the incident channel.
+- **Incident handover:** an approver opens the conversation of a different engineer.
+
+```json
+{
+  "thread_id": "0b7c6f0e-5d0f-4c53-9a55-1f6f3a2f9d11",
+  "owner": "sam@example.com",
+  "created_at": "2026-01-15T09:12:03Z",
+  "items": [
+    { "type": "user_message", "text": "Why is checkout-api slow?" },
+    { "type": "tool_call" },
+    { "type": "tool_result" }
+  ],
+  "pending_approval": {
+    "approval_id": "6a1d1c52-0c1e-4b0e-8f0b-7f3b1f0f2c77",
+    "service": "redis-cache",
+    "reason": "Redis evicts carts because its memory is full",
+    "runbook": "redis-cache.md",
+    "requested_by": "sam@example.com",
+    "requested_at": "2026-01-15T09:12:41Z"
+  }
+}
+```
+
+| Field | Contents |
+|---|---|
+| `owner`, `created_at` | The values from the `conversations` table |
+| `items` | The full conversation, with the oldest item first. The types are `user_message`, `tool_call`, `tool_result` and `message`. The last three have the same fields as the stream events with the same names. The example does not show these fields |
+| `pending_approval` | The restart that waits for a decision, or `null`. A conversation has a maximum of one pending approval, so the agent must request restarts one at a time |
+
+The evidence panel uses the runbook text in the `tool_result` items. Thus, the panel is also correct after a page
+refresh.
+
+| Status | Condition |
+|---|---|
+| `200` | The user is the owner or an approver |
+| `401` | There is no valid session |
+| `403` | The user is a viewer and is not the owner |
+| `404` | The conversation does not exist |
+
+The endpoint only reads data. It does not start or continue the agent. A viewer who is the owner also gets
+`pending_approval`, but only an approver can send the decision.
+
+The Slack link is `/threads/{thread_id}?approval={approval_id}` in the web app. If this ID is not the ID in
+`pending_approval`, the web app shows the conversation and tells the user that the request is no longer pending.
+It does not show an approval card for the old request. If there is a different pending request, the web app shows
+the card for that request.
 
 ## Model provider layer
 

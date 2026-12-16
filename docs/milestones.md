@@ -13,7 +13,7 @@ passes.
 
 | Milestone | Result | Depends on | Status |
 |---|---|---|---|
-| [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | Not started |
+| [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | In progress |
 | [M1](#m1-answer-questions-from-runbooks) | The app answers questions from the runbooks, with citations | None | Not started |
 | [M2](#m2-agent-with-approval) | The agent restarts a simulated service after an approval | M0, M1 | Not started |
 | [M3](#m3-evaluation-harness) | The harness gives scores for the payments cases | M2 | Not started |
@@ -31,7 +31,7 @@ After M5, you can do M6 and M7 at the same time.
 
 The design does not answer these questions. The answers change the database schema and the API.
 
-- [ ] **M0.1** Add a `GET` endpoint that returns a conversation and its pending approval. The Slack link, a page
+- [x] **M0.1** Add a `GET` endpoint that returns a conversation and its pending approval. The Slack link, a page
       refresh and an incident handover use this endpoint.
 - [ ] **M0.2** Specify where the app records a pending approval. Specify how the approval ID stays the same when
       LangGraph starts the node again.
