@@ -325,8 +325,74 @@ the request expired. The message endpoint returns `409` while the conversation h
 graph waits for the decision. The two endpoints also return `409` with the code `run_active` while another run has
 the [run lease](#recovery-after-a-crash).
 
-The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
-`message`, `error` and `done`.
+Each error response has a JSON body with `code` and `message`. The codes for `409` are `not_pending` (decisions),
+`approval_pending` (messages) and `run_active`. The app does these checks before it starts a stream.
+
+### Stream events
+
+The message and decision endpoints send server-sent events. Each event has a name and one line of JSON:
+
+```text
+event: tool_call
+data: {"type":"tool_call","tool_call_id":"toolu_01","name":"get_service_status","args":{"service":"redis-cache"}}
+```
+
+| Event | Fields | When |
+|---|---|---|
+| `tool_call` | `tool_call_id`, `name`, `args` | The model calls a tool |
+| `tool_result` | `tool_call_id`, `name`, `status` (`ok` or `error`), `result` | The tool is complete |
+| `approval_required` | The same fields as `pending_approval` in [Get a conversation](#get-a-conversation) | The graph stops for an approval |
+| `message` | `text` | The agent writes text for the user. This can occur more than one time in a run |
+| `error` | `code`, `message` | The run stops because of an error |
+| `done` | `status`: `finished`, `awaiting_approval` or `error` | The last event of each stream |
+
+The `type` field contains the event name. Thus, an event and a saved item have the same JSON. All times are in UTC
+in the ISO 8601 format. A client must ignore the events and fields that it does not know.
+
+**Tool results.** The `result` field is an object, and its fields are different for each tool. If `status` is
+`error`, the object contains only `message`.
+
+| Tool | Fields of `result` |
+|---|---|
+| `search_runbooks` | `chunks`: a list with `file`, `heading` and `text`. The evidence panel shows this list |
+| `get_service_status` | `service`, `status`, `checked_at`, `detail` (for example, a crash reason), `logs` (a list of recent lines), and `metrics`: a list with `name`, `value`, `unit` and `threshold`. If a metric is not available, `value` is `null` |
+| `restart_service` | `approval_id`, `service`, `outcome`, `detail`, `decided_by` and `note`. The outcome is `succeeded`, `failed`, `cancelled`, `rejected`, `expired` or `refused` |
+
+The outcome `refused` is for a request that the app [did not accept](#two-requests-for-one-service). It has no row
+in the `restarts` table, so `approval_id`, `decided_by` and `note` are `null`. The `detail` field gives the reason.
+
+Each tool returns two values: text for the model, and the `result` object for the web app. LangGraph saves the object
+as the `artifact` of the tool message. Thus, it is also available after a page refresh.
+
+**Errors.** The `message` field contains a fixed text for each code. The log contains the details of the error. The
+stream never contains a stack trace, a prompt or a credential.
+
+| Code | Meaning |
+|---|---|
+| `model_unavailable` | Claude did not answer, or refused the credentials |
+| `step_limit` | The agent used the maximum number of steps |
+| `message_not_added` | A saved run continued and stopped for an approval. The user must send the message again after the decision |
+| `internal` | All other errors |
+
+**Sequence.** A message that requests a restart gives two streams:
+
+1. The message stream: `tool_call` and `tool_result` for each step, then the `tool_call` for `restart_service`,
+   `approval_required`, and `done` with `awaiting_approval`.
+2. The decision stream: the `tool_result` for `restart_service`, `message`, and `done` with `finished`. It does not
+   send the `tool_call` again.
+
+After a `tool_result` for `restart_service`, the web app gets `GET /api/services` again to update the service list.
+
+**Full messages.** The app sends each message as one event, not as separate words. `ChatClaudeCLI` gives a full
+reply, so the two providers have the same behavior.
+
+**Heartbeats.** If there is no event for 15 seconds, the backend sends the comment line `: ping`. This keeps the
+connection open. Clients ignore comment lines.
+
+**If the browser disconnects.** The run continues, because it does not depend on the HTTP request. The app saves
+each step in the checkpoint. A stream cannot start again from the middle. The web app gets `GET
+/api/threads/{thread_id}` again, and replaces its list of items. If `run_active` is `true`, it repeats this
+request every two seconds until the value is `false`. It does the same if a stream ends without a `done` event.
 
 ### Get a conversation
 
@@ -342,10 +408,30 @@ The web app calls `GET /api/threads/{thread_id}` when it opens a conversation th
   "owner": "sam@example.com",
   "created_at": "2026-01-15T09:12:03Z",
   "items": [
-    { "type": "user_message", "text": "Why is checkout-api slow?" },
-    { "type": "tool_call" },
-    { "type": "tool_result" }
+    { "type": "user_message", "user": "sam@example.com", "text": "Why is checkout-api slow?" },
+    {
+      "type": "tool_call",
+      "tool_call_id": "toolu_01",
+      "name": "search_runbooks",
+      "args": { "query": "checkout-api slow" }
+    },
+    {
+      "type": "tool_result",
+      "tool_call_id": "toolu_01",
+      "name": "search_runbooks",
+      "status": "ok",
+      "result": {
+        "chunks": [{ "file": "redis-cache.md", "heading": "Evictions", "text": "If Redis evicts carts..." }]
+      }
+    },
+    {
+      "type": "tool_call",
+      "tool_call_id": "toolu_02",
+      "name": "restart_service",
+      "args": { "service": "redis-cache", "reason": "Redis evicts carts because its memory is full", "runbook": "redis-cache.md" }
+    }
   ],
+  "run_active": false,
   "pending_approval": {
     "approval_id": "6a1d1c52-0c1e-4b0e-8f0b-7f3b1f0f2c77",
     "service": "redis-cache",
@@ -361,7 +447,8 @@ The web app calls `GET /api/threads/{thread_id}` when it opens a conversation th
 | Field | Contents |
 |---|---|
 | `owner`, `created_at` | The values from the `conversations` table |
-| `items` | The full conversation, with the oldest item first. The types are `user_message`, `tool_call`, `tool_result` and `message`. The last three have the same fields as the stream events with the same names. The example does not show these fields |
+| `items` | The full conversation, with the oldest item first. The types are `user_message`, `tool_call`, `tool_result` and `message`. The last three have the same fields as the [stream events](#stream-events) with the same names. A `user_message` has `user` and `text` |
+| `run_active` | `true` while the conversation has a [run lease](#recovery-after-a-crash), also if the lease expired and the run waits for recovery |
 | `pending_approval` | The restart that waits for a decision, or `null`. A conversation has a maximum of one pending approval, so the agent must request restarts one at a time. The data comes from the `awaiting_approval` row in the [`restarts` table](#restart-requests) |
 
 The evidence panel uses the runbook text in the `tool_result` items. Thus, the panel is also correct after a page

@@ -13,7 +13,7 @@ passes.
 
 | Milestone | Result | Depends on | Status |
 |---|---|---|---|
-| [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | In progress |
+| [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | Done |
 | [M1](#m1-answer-questions-from-runbooks) | The app answers questions from the runbooks, with citations | None | Not started |
 | [M2](#m2-agent-with-approval) | The agent restarts a simulated service after an approval | M0, M1 | Not started |
 | [M3](#m3-evaluation-harness) | The harness gives scores for the payments cases | M2 | Not started |
@@ -29,7 +29,7 @@ After M5, you can do M6 and M7 at the same time.
 
 ## M0: Complete the design
 
-The design does not answer these questions. The answers change the database schema and the API.
+The [design document](design.md) now answers these questions. The answers changed the database schema and the API.
 
 - [x] **M0.1** Add a `GET` endpoint that returns a conversation and its pending approval. The Slack link, a page
       refresh and an incident handover use this endpoint.
@@ -38,7 +38,7 @@ The design does not answer these questions. The answers change the database sche
 - [x] **M0.3** Specify how the app finds and completes a restart that stays `pending` after a crash.
 - [x] **M0.4** Specify what occurs when two conversations request a restart of the same service.
 - [x] **M0.5** Specify if an approval request expires, and when.
-- [ ] **M0.6** Specify the fields of each stream event.
+- [x] **M0.6** Specify the fields of each stream event.
 
 **Completion test:** The [design document](design.md) answers all these questions and has a state diagram for a
 restart.
