@@ -116,7 +116,7 @@ access to a PostgreSQL database and an OpenID Connect provider.
 | `services` | Service catalog: workload name, metric queries and health thresholds. It also contains the sample status for simulated mode |
 | `restarts` | One row for each restart request, from the request to the outcome. Refer to [Restart requests](#restart-requests) |
 | `notifications` | Outbox: approval ID, event, message, delivery status, number of attempts and Slack thread ID |
-| `conversations` | Owner and creation time of each thread |
+| `conversations` | Owner and creation time of each thread. Also the run lease: holder, expiry time and number of recovery attempts |
 | `sessions` | Hashed session ID, user, groups and expiry time |
 | LangGraph checkpoint tables | Conversation state for each thread, and the point where the graph stopped |
 
@@ -136,23 +136,24 @@ do not read the LangGraph checkpoint.
 | `requested_by`, `requested_at` | The user who sent the message, from the session, and the time of the request |
 | `status` | One of the values in the next table |
 | `decided_by`, `decided_at`, `note` | The approver, the time and the optional note. Empty until there is a decision |
-| `finished_at` | The time of the outcome. Empty until the restart is complete |
+| `finished_at`, `detail` | The time of the outcome, and the reason for a failure or a cancellation. Empty until there is an outcome |
 
 | Status | Meaning | Next status |
 |---|---|---|
 | `awaiting_approval` | The request waits for a decision | `pending` or `rejected` |
 | `pending` | An approver approved the restart, but there is no outcome yet | `succeeded`, `failed` or `cancelled` |
 | `rejected` | An approver rejected the request | None |
-| `cancelled` | The service was healthy again after the approval | None |
+| `cancelled` | The app did not start the restart, because the service was healthy again or the approval was too old | None |
 | `succeeded`, `failed` | The restart is complete | None |
 
 A partial unique index on `thread_id` permits only one `awaiting_approval` row for each conversation.
 
 **The approval ID.** The app calculates the ID from two values: `uuid5(thread_id, tool_call_id)`. The tool call ID
-is in the model message that requested the restart. LangGraph saves this message in the checkpoint before it starts
-the tool. Thus, the app calculates the same ID each time that the node starts. A new request has a new tool call
-ID, and thus a new approval ID. `ChatClaudeCLI` must make a unique ID for each tool call, because the CLI does not
-supply one.
+is in the model message that requested the restart. The graph must use `durability="sync"`, so that LangGraph saves
+this message in the checkpoint before it starts the tool. The default is `async`, and a crash could then lose the
+tool call and its ID. With `sync`, the app calculates the same ID each time that the node starts. A new request has
+a new tool call ID, and thus a new approval ID. `ChatClaudeCLI` must make a unique ID for each tool call, because
+the CLI does not supply one.
 
 **The restart tool.** The tool does these steps each time that the node starts:
 
@@ -160,9 +161,10 @@ supply one.
 2. In one transaction, add the `awaiting_approval` row and the "Approval requested" notification. If the row
    already exists, change nothing.
 3. Read the row. If the status is `awaiting_approval`, call `interrupt()`.
-4. After a resume, the node starts again from step 1 and finds the decision in the row. If the status is `pending`,
-   read the service status again, then restart the service or cancel. If the status is `rejected`, give the note to
-   the model.
+4. After a resume, the node starts again from step 1 and finds the decision in the row:
+   - `pending`: do the [approved restart](#recovery-after-a-crash).
+   - `rejected`: give the note to the model.
+   - `succeeded`, `failed` or `cancelled`: give the saved outcome to the model. Do not restart the service again.
 
 If the graph resumes but the row is still `awaiting_approval`, the tool stops with an error and does not restart the
 service.
@@ -174,6 +176,60 @@ notification. It changes the row only if the approval ID and the thread ID agree
 if two approvers send a decision at the same time, only the first decision has an effect.
 
 The `create_agent` version of the agent uses the same ID and the same functions in its middleware.
+
+### Recovery after a crash
+
+The backend can stop after an approval and before the outcome. The row then stays `pending`. The backend can also
+stop after a rejection, and the model then does not get the answer. One procedure corrects the two conditions.
+
+**The run lease.** Only one process can run the graph of a conversation at a time. Before a run, the process takes a
+lease on the `conversations` row. The lease is for 60 seconds, and the process renews it every 20 seconds. If the
+process cannot renew the lease, it stops the run.
+
+- A message takes the lease before the graph starts.
+- A decision takes the lease in the transaction that records the decision. Thus, a crash immediately after the
+  decision also leaves a lease.
+- The process clears the lease when the run finishes or waits for an approval. After an error, it clears the lease
+  only if the conversation has no `pending` restart.
+
+If another run has a lease that did not expire, the message and decision endpoints return `409` with the code
+`run_active`. The user can try again after a short time.
+
+**How the app finds the work.** A lease that expired shows that a run did not finish. Each backend replica looks for
+these leases when it starts, and then every 30 seconds. It takes the lease in one `UPDATE` that examines the expiry
+time. Thus, only one replica gets each conversation. The terminal client does the same check when it starts.
+
+**How the app completes the work.** The app continues the graph from its last checkpoint, with no new input. The
+restart tool then finds the status in the row. For a `pending` row, the tool does these steps, in the first run and
+also in a recovery:
+
+1. Ask `InfrastructureProvider` if a restart with this approval ID started. If it did, go to step 4.
+2. If the approval is more than 10 minutes old, record `cancelled`. The engineer can request a new restart.
+3. Read the service status again. If the service is healthy, record `cancelled`. If not, start the restart with the
+   approval ID.
+4. Wait for the end of the rollout. Record `succeeded`, or `failed` if the rollout exceeds its progress deadline.
+
+Step 1 must be before step 3. Without step 1, the app finds a service that is healthy because of the restart, and
+records `cancelled` for a restart that occurred.
+
+| Implementation | How it knows that the restart started |
+|---|---|
+| `kubernetes` | The pod template annotation contains the approval ID |
+| `simulated` | The service change and the `succeeded` status are in one transaction. Thus, a `pending` row shows that the restart did not start |
+
+The app records the outcome and its Slack notification in one transaction, and only if the row is still `pending`.
+Thus, there is only one outcome and one notification event for each restart.
+
+**When recovery does not work.** If the Kubernetes API is not available, the tool does not guess. The row stays
+`pending`, and the app tries again after 1, 2, 4, 8 and 16 minutes. After the fifth attempt, the app does these
+steps:
+
+1. Record `failed`, with the detail "The result is unknown. Examine the service."
+2. Send the Slack notification for this outcome.
+3. Clear the lease, so that the engineer can continue the conversation.
+
+If a run stopped before its last step, the next message first continues the saved run. The app then adds the new
+message. Thus, each tool call in the conversation has a result.
 
 ## API
 
@@ -192,7 +248,8 @@ They return `403` if the role of the user does not permit the action.
 
 The decision endpoint returns `409` if the approval ID is not for a pending approval in this conversation. The
 message endpoint returns `409` while the conversation has a pending approval, because the graph waits for the
-decision.
+decision. The two endpoints also return `409` with the code `run_active` while another run has the [run
+lease](#recovery-after-a-crash).
 
 The message and decision endpoints send these events: `tool_call`, `tool_result`, `approval_required`,
 `message`, `error` and `done`.
@@ -330,7 +387,8 @@ reads the status again after the approval. If the service is healthy again, the 
 **Safe restart attempts.** A database transaction cannot include a call to Kubernetes. For this reason, the approval
 first changes the restart to `pending`. The app records the outcome after the restart. To start the rollout, the app
 writes the approval ID to a pod template annotation. If the backend crashes and tries again, the annotation
-already has this value. Kubernetes then does not start a second rollout.
+already has this value. Kubernetes then does not start a second rollout. Refer to
+[Recovery after a crash](#recovery-after-a-crash).
 
 ### Sign-in and sessions
 
@@ -372,7 +430,8 @@ environments. Thus, the cloud uses the same queries and health thresholds that y
 | A restart without approval | The graph stops at `interrupt()`. The tool restarts a service only if the `restarts` row has an approval | Code |
 | Approval of the wrong restart | Each decision must agree with a pending approval ID | Code |
 | The same restart occurs two times | The approval ID is unique in the `restarts` table and in the pod template annotation | Database and Kubernetes |
-| A restart that uses old information | The app reads the status again after the approval | Code |
+| A restart that uses old information | The app reads the status again after the approval. It does not start a restart if the approval is more than 10 minutes old | Code |
+| A restart that stays `pending` after a crash | A run lease that expired. A backend replica then continues the conversation | Code and database |
 | Changes to other workloads | The service account can change only the specified demo Deployments | Kubernetes RBAC |
 | Approval by a person without permission | The server examines the approver role for each decision | Code |
 | A forged request from a different website | The cookie has the `SameSite` attribute, and the app examines the `Origin` header of each `POST` | Browser and code |
