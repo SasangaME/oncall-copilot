@@ -146,7 +146,11 @@ do not read the LangGraph checkpoint.
 | `cancelled` | The app did not start the restart, because the service was healthy again or the approval was too old | None |
 | `succeeded`, `failed` | The restart is complete | None |
 
-A partial unique index on `thread_id` permits only one `awaiting_approval` row for each conversation.
+Two partial unique indexes set these limits:
+
+- **One for each conversation:** only one `awaiting_approval` row for each `thread_id`.
+- **One for each service:** only one `awaiting_approval` or `pending` row for each `service`. Refer to
+  [Two requests for one service](#two-requests-for-one-service).
 
 **The approval ID.** The app calculates the ID from two values: `uuid5(thread_id, tool_call_id)`. The tool call ID
 is in the model message that requested the restart. The graph must use `durability="sync"`, so that LangGraph saves
@@ -158,9 +162,10 @@ the CLI does not supply one.
 **The restart tool.** The tool does these steps each time that the node starts:
 
 1. Calculate the approval ID.
-2. In one transaction, add the `awaiting_approval` row and the "Approval requested" notification. If the row
-   already exists, change nothing.
-3. Read the row. If the status is `awaiting_approval`, call `interrupt()`.
+2. In one transaction, add the `awaiting_approval` row with `ON CONFLICT DO NOTHING`. Add the "Approval requested"
+   notification only if the row is new.
+3. Read the row with this approval ID. If there is no row, an index refused the request: tell the model the reason
+   and stop here. If the status is `awaiting_approval`, call `interrupt()`.
 4. After a resume, the node starts again from step 1 and finds the decision in the row:
    - `pending`: do the [approved restart](#recovery-after-a-crash).
    - `rejected`: give the note to the model.
@@ -176,6 +181,39 @@ notification. It changes the row only if the approval ID and the thread ID agree
 if two approvers send a decision at the same time, only the first decision has an effect.
 
 The `create_agent` version of the agent uses the same ID and the same functions in its middleware.
+
+### Two requests for one service
+
+Two engineers can examine the same incident in different conversations. A service can have only one active request,
+which is a request with the status `awaiting_approval` or `pending`. The first request stays active. The app refuses
+the second request: it does not add a row, show an approval card or send a Slack message.
+
+The second conversation does not stop. The tool gives this information to the model, and the model tells the
+engineer:
+
+- the service, and if its request waits for approval or its restart is in progress
+- the person who made the active request, and the time of that request
+
+The tool does not give the reason or the conversation ID of the active request, because a viewer cannot open the
+conversation of a different person. An approver can open the active request from its Slack message.
+
+| Condition | Result |
+|---|---|
+| Two requests at the same time | The index accepts one request and refuses the other |
+| A request while a different request waits or a restart is in progress | The app refuses the new request |
+| A request after a rejection or an outcome | The app accepts the request. It needs its own approval |
+| Requests for different services in different conversations | The app accepts the two requests |
+
+The app does not keep a queue, and it does not tell the second conversation about the outcome. The engineer can ask
+the agent again, and the agent then reads the current status. If the first restart corrected the fault, a second
+restart is not necessary.
+
+This rule also protects the [recovery](#recovery-after-a-crash). The pod template annotation contains only the last
+approval ID. If two restarts of one service were active, the second ID would replace the first ID. The app could
+then do the first restart again.
+
+If one model message contains more than one restart request, the tool accepts only the first request and refuses the
+others.
 
 ### Recovery after a crash
 
@@ -377,6 +415,11 @@ the first line of the node. A change before `interrupt()` would thus occur two t
 `interrupt()` is the [request record](#restart-requests). Its ID is always the same, so a second write has no
 effect. The restart itself occurs only after the approval.
 
+**One active request for one service.** If two approvers approve the same restart in two conversations, the service
+restarts two times. The second restart can interrupt a service that becomes healthy. For this reason, the database
+refuses the second request. A shared approval was the alternative, but each approval is for one request in one
+conversation.
+
 **The decision comes from the database, not from the resume value.** The tool reads the decision from the
 `restarts` row. Thus, a resume without a recorded approval cannot restart a service. The approval is also not lost
 if the backend stops between the decision and the resume.
@@ -430,6 +473,7 @@ environments. Thus, the cloud uses the same queries and health thresholds that y
 | A restart without approval | The graph stops at `interrupt()`. The tool restarts a service only if the `restarts` row has an approval | Code |
 | Approval of the wrong restart | Each decision must agree with a pending approval ID | Code |
 | The same restart occurs two times | The approval ID is unique in the `restarts` table and in the pod template annotation | Database and Kubernetes |
+| Two conversations restart the same service | A partial unique index permits one active request for each service | Database |
 | A restart that uses old information | The app reads the status again after the approval. It does not start a restart if the approval is more than 10 minutes old | Code |
 | A restart that stays `pending` after a crash | A run lease that expired. A backend replica then continues the conversation | Code and database |
 | Changes to other workloads | The service account can change only the specified demo Deployments | Kubernetes RBAC |
