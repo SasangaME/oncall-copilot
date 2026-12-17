@@ -32,7 +32,7 @@ The app reads its settings from environment variables. Docker Compose reads thes
 | `LLM_PROVIDER` | `claude-code` | Selects the model provider: `claude-code` or `anthropic` |
 | `LLM_MODEL` | `claude-haiku-5-5` | Gives the Claude model ID for the two providers |
 | `ANTHROPIC_API_KEY` | none | Gives the API key. Mandatory when `LLM_PROVIDER=anthropic` |
-| `CLAUDE_CODE_OAUTH_TOKEN` | none | Gives the subscription token. Mandatory when `LLM_PROVIDER=claude-code` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | none | Gives the subscription token. Mandatory when `LLM_PROVIDER=claude-code`, unless the Claude Code CLI on the same computer is signed in |
 | `RUNBOOK_INDEX_DIR` | `data/runbook-index` | Gives the folder of the runbook index. A relative path starts at the working directory |
 | `DATABASE_URL` | set by each deployment | Gives the PostgreSQL connection string |
 | `APP_URL` | `http://localhost:3000` | Gives the public address for sign-in redirects and `Origin` checks |
@@ -56,8 +56,8 @@ LLM_PROVIDER=anthropic
 ANTHROPIC_API_KEY=your-api-key
 ```
 
-When the provider is `claude-code`, the app removes `ANTHROPIC_API_KEY` from the environment of the CLI. If the
-key stayed there, the CLI would use it. The cost would then go to the API account and not to the subscription.
+When the provider is `claude-code`, the app removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the
+environment of the CLI. If they stayed there, the CLI would use them. The cost would then go to the API account and not to the subscription.
 
 ### Set Slack to on
 

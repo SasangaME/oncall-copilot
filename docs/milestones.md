@@ -48,7 +48,7 @@ restart.
 - [x] **M1.1** Set the project dependencies and start the unit tests on each pull request.
 - [x] **M1.2** Write the four payments runbooks.
 - [x] **M1.3** Divide the runbooks into chunks and build the Chroma index.
-- [ ] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
+- [x] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
 - [ ] **M1.5** Build the RAG chain with citations.
 - [ ] **M1.6** Build the corrective RAG workflow.
 
