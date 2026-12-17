@@ -140,7 +140,7 @@ sample services, and then starts the backend and frontend. Ports are published o
 | Command | Runs |
 |---|---|
 | `docker compose run --rm backend python agent.py` | Agent in the terminal; `/new` starts a fresh conversation, an empty line quits |
-| `docker compose run --rm backend python rag_chain.py` | RAG chain on sample questions |
+| `docker compose run --rm backend python -m oncall_copilot.rag.chain` | RAG chain on sample questions |
 | `docker compose run --rm backend python crag_graph.py "cart is slow"` | Corrective RAG workflow |
 | `docker compose run --rm backend python agent_prebuilt.py` | Agent built with `create_agent` |
 | `docker compose down` | Stops the containers and keeps the data; add `-v` to delete it |
@@ -177,6 +177,18 @@ uv run python -m oncall_copilot.rag.index
 ```
 
 The first run downloads the embedding model (about 70 MB).
+
+### Ask the runbooks a question
+
+After you build the index, copy `.env.example` to `.env` and add your Claude credentials. Then run the RAG chain from
+`backend/`:
+
+```bash
+uv run python -m oncall_copilot.rag.chain "checkout-api is slow, what should I do?"
+```
+
+Without a question, the command answers three sample questions. The chain uses only the runbooks and does not check
+the live status of the services.
 
 ## Limitations
 

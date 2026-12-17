@@ -49,7 +49,7 @@ restart.
 - [x] **M1.2** Write the four payments runbooks.
 - [x] **M1.3** Divide the runbooks into chunks and build the Chroma index.
 - [x] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
-- [ ] **M1.5** Build the RAG chain with citations.
+- [x] **M1.5** Build the RAG chain with citations.
 - [ ] **M1.6** Build the corrective RAG workflow.
 
 **Completion test:** With each provider, the RAG chain answers a runbook question and cites the correct file. The
