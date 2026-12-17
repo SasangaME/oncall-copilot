@@ -60,6 +60,7 @@ def cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> FakeCLI:
         monkeypatch.delenv(name, raising=False)
     fake = FakeCLI(tmp_path)
     monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.chdir(tmp_path)  # do not read the .env file of the developer
     return fake
 
 
@@ -113,6 +114,17 @@ def test_incorrect_configuration_stops_the_start(cli: FakeCLI, monkeypatch: pyte
     monkeypatch.setenv("LLM_PROVIDER", "other")
     with pytest.raises(ValidationError):
         Settings()
+
+
+def test_settings_come_from_the_env_file(cli: FakeCLI, monkeypatch: pytest.MonkeyPatch) -> None:
+    (cli.folder / ".env").write_text("LLM_MODEL=from-file\nANTHROPIC_API_KEY=\nOTHER_SETTING=1\n")
+    (cli.folder / "backend").mkdir()
+    for folder in (cli.folder, cli.folder / "backend"):
+        monkeypatch.chdir(folder)
+        assert Settings().llm_model == "from-file"
+    assert Settings().anthropic_api_key is None
+    monkeypatch.setenv("LLM_MODEL", "from-environment")
+    assert Settings().llm_model == "from-environment"
 
 
 def test_missing_cli_stops_the_start(cli: FakeCLI) -> None:

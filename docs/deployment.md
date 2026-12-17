@@ -26,6 +26,8 @@ which credentials you can use.
 ## Configuration
 
 The app reads its settings from environment variables. Docker Compose reads these variables from a `.env` file.
+The backend also reads this file when you start a command from `backend/` or from the root of the repository. To make
+the file, copy `.env.example`.
 
 | Variable | Default | Function |
 |---|---|---|

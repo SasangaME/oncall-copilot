@@ -1,4 +1,4 @@
-"""Settings from environment variables."""
+"""Settings from environment variables and the .env file."""
 
 from functools import lru_cache
 from pathlib import Path
@@ -9,7 +9,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_ignore_empty=True)
+    # Docker Compose gives the variables to the container. The files are for commands that you run from backend/ or
+    # from the root of the repository. Environment variables have priority over the files.
+    model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     llm_provider: Literal["claude-code", "anthropic"] = "claude-code"
     llm_model: str = "claude-haiku-5-5"
