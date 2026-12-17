@@ -71,7 +71,7 @@ def build_answer_step(model: BaseChatModel) -> Runnable[dict, RagAnswer]:
     """Return the step that changes {"question", "chunks"} into an answer."""
     generate = PROMPT | model.with_structured_output(CitedAnswer)
     return (
-        RunnablePassthrough.assign(excerpts=lambda data: _format_excerpts(data["chunks"]))
+        RunnablePassthrough.assign(excerpts=lambda data: format_excerpts(data["chunks"]))
         | RunnablePassthrough.assign(reply=generate)
         | RunnableLambda(lambda data: _with_sources(data["reply"], data["chunks"]))
     )
@@ -87,7 +87,7 @@ def open_retriever() -> Runnable[str, list[Document]]:
     return index.as_retriever(search_kwargs={"k": CHUNKS_PER_SEARCH})
 
 
-def _format_excerpts(chunks: list[Document]) -> str:
+def format_excerpts(chunks: list[Document]) -> str:
     return "\n\n".join(
         f'<excerpt number="{number}" file="{chunk.metadata["file"]}">\n{chunk.page_content}\n</excerpt>'
         for number, chunk in enumerate(chunks, 1)
@@ -102,6 +102,12 @@ def _with_sources(reply: CitedAnswer, chunks: list[Document]) -> RagAnswer:
         if 1 <= number <= len(chunks)
     ]
     return RagAnswer(reply.answer, reply.covered, sources, chunks)
+
+
+def print_answer(question: str, answer: RagAnswer) -> None:
+    print(f"\n> {question}\n\n{answer.text}\n")
+    for source in answer.sources:
+        print(f"[{source.number}] {source.file}, {source.heading}")
 
 
 SAMPLE_QUESTIONS = [
@@ -121,10 +127,7 @@ def main() -> None:
         parser.exit(1, f"{error}\n")
 
     for question in [" ".join(args.question)] if args.question else SAMPLE_QUESTIONS:
-        result = chain.invoke(question)
-        print(f"\n> {question}\n\n{result.text}\n")
-        for source in result.sources:
-            print(f"[{source.number}] {source.file}, {source.heading}")
+        print_answer(question, chain.invoke(question))
 
 
 if __name__ == "__main__":

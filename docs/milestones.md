@@ -50,9 +50,9 @@ restart.
 - [x] **M1.3** Divide the runbooks into chunks and build the Chroma index.
 - [x] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
 - [x] **M1.5** Build the RAG chain with citations.
-- [ ] **M1.6** Build the corrective RAG workflow.
-- [ ] **M1.7** Add BM25 and reciprocal rank fusion to the [runbook search](design.md#runbook-search). The RAG chain uses
-      only the vector search until this task is done.
+- [x] **M1.6** Build the corrective RAG workflow.
+- [ ] **M1.7** Add BM25 and reciprocal rank fusion to the [runbook search](design.md#runbook-search). The RAG chain and
+      the corrective RAG workflow use only the vector search until this task is done.
 
 **Completion test:** With each provider, the RAG chain answers a runbook question and cites the correct file. The
 workflow tells the user when the answer is not in the runbooks. The hybrid search finds the correct section for an

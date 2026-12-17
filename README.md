@@ -156,7 +156,7 @@ sample services, and then starts the backend and frontend. Ports are published o
 |---|---|
 | `docker compose run --rm backend python agent.py` | Agent in the terminal; `/new` starts a fresh conversation, an empty line quits |
 | `docker compose run --rm backend python -m oncall_copilot.rag.chain` | RAG chain on sample questions |
-| `docker compose run --rm backend python crag_graph.py "cart is slow"` | Corrective RAG workflow |
+| `docker compose run --rm backend python -m oncall_copilot.rag.corrective "cart is slow"` | Corrective RAG workflow |
 | `docker compose run --rm backend python agent_prebuilt.py` | Agent built with `create_agent` |
 | `docker compose down` | Stops the containers and keeps the data; add `-v` to delete it |
 
@@ -205,6 +205,15 @@ uv run python -m oncall_copilot.rag.chain "checkout-api is slow, what should I d
 Without a question, the command answers three sample questions. The chain uses only the runbooks and does not check
 the live status of the services. For now it uses vector search alone; hybrid search is task M1.7 in the
 [milestones](docs/milestones.md#m1-answer-questions-from-runbooks).
+
+For vague questions, use the corrective RAG workflow. It checks that the retrieved text is relevant, and searches once
+more with a better query if it is not:
+
+```bash
+uv run python -m oncall_copilot.rag.corrective "cart is slow"
+```
+
+If the second search also fails, it says that the runbooks do not contain the answer.
 
 ## Limitations
 
