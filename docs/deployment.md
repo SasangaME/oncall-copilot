@@ -177,8 +177,8 @@ make eks-destroy
 > **CAUTION:** Make sure that your logs do not contain secrets or customer data. With live infrastructure, the
 > app sends metrics and recent logs to Claude.
 
-- **Embeddings:** The backend container calculates the embeddings. It does not send data to an external service
-  for this task.
+- **Runbook search:** The backend container calculates the embeddings and the BM25 scores. It does not send data to an
+  external service for this task.
 - **Claude:** The app sends questions, runbook text and tool results to Claude through the provider that you
   configured.
 - **Slack:** Slack messages contain the fields in the [design document](design.md#slack-notifications). They do

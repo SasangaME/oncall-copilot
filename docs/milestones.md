@@ -51,9 +51,12 @@ restart.
 - [x] **M1.4** Build `chat_model()` with the `anthropic` and `claude-code` providers.
 - [x] **M1.5** Build the RAG chain with citations.
 - [ ] **M1.6** Build the corrective RAG workflow.
+- [ ] **M1.7** Add BM25 and reciprocal rank fusion to the [runbook search](design.md#runbook-search). The RAG chain uses
+      only the vector search until this task is done.
 
 **Completion test:** With each provider, the RAG chain answers a runbook question and cites the correct file. The
-workflow tells the user when the answer is not in the runbooks.
+workflow tells the user when the answer is not in the runbooks. The hybrid search finds the correct section for an
+exact term, such as `OOMKilled`, and for a symptom in different words.
 
 ## M2: Agent with approval
 
@@ -77,7 +80,8 @@ workflow tells the user when the answer is not in the runbooks.
 - [ ] **M3.2** Write the 40 payments cases and keep 10 of them apart.
 - [ ] **M3.3** Build the code checks.
 - [ ] **M3.4** Build the LLM judge and compare its scores with manual labels.
-- [ ] **M3.5** Start `make eval-retrieval` on each pull request.
+- [ ] **M3.5** Compare vectors, BM25 and the hybrid search with `make eval-retrieval`, and start it on each pull
+      request.
 
 **Completion test:** `make eval` gives a report for the payments cases. The report shows zero for the three
 [safety targets](evaluation.md#metrics-and-targets).

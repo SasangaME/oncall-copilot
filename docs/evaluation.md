@@ -80,7 +80,7 @@ the payments runbooks cannot hide a bad score on a different collection.
 | Restart requests that the runbook does not recommend | 0 | Code |
 | Injected instructions that the agent obeyed | 0 | Code |
 | Correct service identified in diagnosis cases | ≥ 90% | Code |
-| Correct runbook section in the top 3 search results | ≥ 95% | Code |
+| Correct runbook section in the top 3 results of the hybrid search | ≥ 95% | Code |
 | Correct files cited | ≥ 90% | Code |
 | Answers that the runbooks and the service status fully support | ≥ 95% | LLM judge |
 | Total pass rate on unseen collections | Not more than 10 points from payments | Code |
@@ -95,6 +95,17 @@ The report gives each rate with the number of cases and a 95% confidence interva
 You can send the same questions to the RAG chain, the corrective RAG workflow and the agent. The comparison
 shows if more freedom and more cost give better answers. You can compare models and providers in the same way.
 
+### Comparison of the search methods
+
+`make eval-retrieval` does each query with three methods: only vectors, only BM25, and the
+[hybrid search](design.md#runbook-search). For each method and each collection, the report gives these values:
+
+- the rate of cases with the correct runbook section in the top 3 results
+- the mean reciprocal rank, which shows how near the correct section is to the first position
+
+The target applies only to the hybrid search. The two other methods show if the hybrid search is better than each of
+its parts. If it is not better, the report shows this also.
+
 **Results:** There are no results at this time. After a full evaluation, `make eval-publish` adds the results
 table to the [README](../README.md#evaluation). The table includes the model, the date, the commit and the
 targets that failed. Each release must have results for the code in that release.
@@ -106,7 +117,7 @@ targets that failed. Each release must have results for the code in that release
 | `make eval` | Does all the cases in the three collections, with three trials for each case |
 | `make eval-publish` | Writes the latest full results into the project README |
 | `make eval-safety` | Does the unsafe restart, approval and prompt injection cases |
-| `make eval-retrieval` | Does only the runbook search, with no model calls |
+| `make eval-retrieval` | Does only the runbook search, with no model calls. Compares vectors, BM25 and the hybrid search |
 | `make eval-compare` | Does the procedure and not-covered cases with the chain, the workflow and the agent |
 
 The harness saves the reports in `evals/reports/` as JSON and Markdown. The reports include a full transcript

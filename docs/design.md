@@ -14,7 +14,7 @@ overview and the quick start. Refer also to [Evaluation](evaluation.md) and
 
 This graph shows the steps in the agent:
 
-![Agent architecture: the agent node calls tools to search runbooks, read the service status and restart services. The infrastructure is simulated or live. The engineer must approve each restart. A rejection goes back to the model.](diagrams/agent-architecture.svg)
+![Agent architecture: the agent node calls tools to search runbooks with Chroma and BM25, read the service status and restart services. The infrastructure is simulated or live. The engineer must approve each restart. A rejection goes back to the model.](diagrams/agent-architecture.svg)
 
 | Layer | Implementation |
 |---|---|
@@ -22,7 +22,9 @@ This graph shows the steps in the agent:
 | API | FastAPI. It sends the progress of the agent as server-sent events |
 | Orchestration | LangGraph `StateGraph`, `ToolNode` and conditional edges |
 | Model | Claude, through a provider layer: `ChatAnthropic` (API) or `ChatClaudeCLI` (Claude Code) |
-| Retrieval | Chroma with cosine distance. FastEmbed calculates the `BAAI/bge-small-en-v1.5` embeddings locally |
+| Retrieval | Hybrid search: vectors and BM25, merged with reciprocal rank fusion. Refer to [Runbook search](#runbook-search) |
+| Vector search | Chroma with cosine distance. FastEmbed calculates the `BAAI/bge-small-en-v1.5` embeddings locally |
+| Keyword search | BM25 from the `bm25s` library, in the memory of the backend |
 | Ingestion | Divides runbooks at each Markdown heading. The maximum chunk size is 800 characters, with a 100-character overlap |
 | Structured output | Pydantic models, converted to JSON Schema |
 | Memory and approval | LangGraph PostgreSQL checkpointer, `interrupt` and `Command(resume=...)` |
@@ -31,6 +33,36 @@ This graph shows the steps in the agent:
 | Notifications | Slack incident channel. The messages come from an outbox table in PostgreSQL |
 | Data | PostgreSQL. Alembic migrations control the schema |
 | Packaging | One image for the frontend and one for the backend. Docker Compose, a Helm chart, and Terraform for AWS |
+
+### Runbook search
+
+The RAG chain, the corrective RAG workflow and the `search_runbooks` tool use the same search function. It does two
+searches for each query and merges the results.
+
+![Runbook search: the query goes to a vector search in Chroma and to a BM25 keyword search. Each search gives its top 10 chunks. Reciprocal rank fusion merges the two lists, and the best 5 chunks go to the model. The BM25 index gets its chunks from Chroma at startup.](diagrams/runbook-search.svg)
+
+| | Vector search | Keyword search (BM25) |
+|---|---|---|
+| Finds | Text with a similar meaning | Text with the same words. Rare words have more weight |
+| Example of a good query | "customers cannot pay" | "OOMKilled", "429" or `payments-worker` |
+| Weakness | Can give a low rank to an exact error code or name | Cannot find a synonym |
+| Index | Chroma files in the backend image | Built in memory when the backend starts |
+
+The search does these steps:
+
+1. Get the 10 nearest chunks from Chroma.
+2. Get the 10 chunks with the highest BM25 scores. Ignore a chunk that contains no word of the query.
+3. Give each chunk a score with reciprocal rank fusion: add `1 / (60 + rank)` for each list that contains the chunk.
+   The first rank is 1. If two scores are equal, the chunk with the better vector rank is first.
+4. Return the 5 chunks with the highest scores.
+
+**Words for BM25.** The same function divides the chunks and the queries into words. It changes the text to lower
+case and removes common English words. It keeps a name with hyphens as one word and also adds its parts. Thus,
+`checkout-api` agrees with `checkout-api` and with "checkout". BM25 also reads the heading path at the start of each
+chunk.
+
+The values 10, 60 and 5 are initial values. Use only the payments cases to adjust them. Refer to
+[Comparison of the search methods](evaluation.md#comparison-of-the-search-methods).
 
 ### Infrastructure monitoring
 
@@ -121,8 +153,8 @@ access to a PostgreSQL database and an OpenID Connect provider.
 | `sessions` | Hashed session ID, user, groups and expiry time |
 | LangGraph checkpoint tables | Conversation state for each thread, and the point where the graph stopped |
 
-The runbook index is not in PostgreSQL. It is in the backend image. If you change a runbook, you must build a
-new image.
+The runbook index is not in PostgreSQL. The Chroma index is in the backend image, and the backend builds the BM25
+index from it at startup. If you change a runbook, you must build a new image.
 
 ### Restart requests
 
@@ -485,7 +517,8 @@ configuration and returns a LangChain `BaseChatModel`. Thus, no other module kno
 
 ## Three levels of control
 
-Three designs use the same runbooks. Each design gives the model more freedom than the one before it.
+Three designs use the same runbooks and the same [search](#runbook-search). Each design gives the model more
+freedom than the one before it.
 
 | Design | What selects the next step | Recommended use |
 |---|---|---|
@@ -497,7 +530,7 @@ The corrective RAG workflow gives a grade to the text that it retrieves. If the 
 workflow writes a new query and tries again. After two attempts, it tells the user that the answer is not in the
 runbooks.
 
-![Corrective RAG workflow: retrieve the text, then grade its relevance. If the text is relevant, generate the answer. After the first failure, write a new query and try again. After the second failure, stop.](diagrams/corrective-rag.svg)
+![Corrective RAG workflow: retrieve the text with the hybrid search, then grade its relevance. If the text is relevant, generate the answer. After the first failure, write a new query and try again. After the second failure, stop.](diagrams/corrective-rag.svg)
 
 ## Design decisions
 
@@ -521,6 +554,19 @@ this condition.
 limits than a fixed length. Each chunk keeps the name of its source file for citations. Each chunk also starts
 with the path of its headings, for example `redis-cache > Memory full`. Thus, a search for the service name finds
 the section. This line does not count towards the maximum chunk size.
+
+**Hybrid search, not only vectors.** During an incident, engineers paste exact text, such as an error code, a pod
+status or a service name. They also describe symptoms in their own words. BM25 is good for the first type of query,
+and vectors are good for the second type. The cost is one more small library and one more index.
+
+**Ranks, not scores.** A cosine distance and a BM25 score have different scales, so you cannot add them. Reciprocal
+rank fusion uses only the position of each chunk in the two lists. It needs no training data and no model call. Its
+score does not show if a chunk is relevant, because there is always a best chunk. For this reason, the corrective RAG
+workflow asks the model for a relevance grade.
+
+**BM25 in memory, not in a search server.** The runbook collections are small, so the backend can build the BM25 index
+each time that it starts. It reads the chunks from Chroma. Thus, the two indexes always contain the same chunks. A
+search server such as Elasticsearch is one more service to operate.
 
 **A manual graph and a prebuilt graph.** The project has two versions of the agent. One version is an explicit
 `StateGraph`, which shows each transition. The other version uses `create_agent` from LangChain. It is shorter,
@@ -631,7 +677,7 @@ backend/
 ├── src/oncall_copilot/
 │   ├── api/                # FastAPI endpoints, event streaming, sign-in, sessions and role checks
 │   ├── agent/              # agent with an approval gate, the create_agent version, and the tools
-│   ├── rag/                # ingestion, RAG chain and corrective RAG workflow
+│   ├── rag/                # ingestion, hybrid search, RAG chain and corrective RAG workflow
 │   ├── llm/                # chat_model() factory and ChatClaudeCLI
 │   ├── providers/          # InfrastructureProvider: simulated and Kubernetes versions
 │   ├── notifications/      # outbox sender and Slack messages

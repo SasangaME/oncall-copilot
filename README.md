@@ -10,13 +10,15 @@
 ![Kubernetes](https://img.shields.io/badge/Kubernetes-kind_%7C_EKS-326CE5?logo=kubernetes&logoColor=white)
 ![Prometheus](https://img.shields.io/badge/Prometheus-metrics-E6522C?logo=prometheus&logoColor=white)
 ![Chroma](https://img.shields.io/badge/Chroma-vector_store-FF6B4A)
+![Hybrid search](https://img.shields.io/badge/Hybrid_search-BM25_%2B_vectors-6A5ACD)
 
 An incident-response agent that finds the right runbook, checks live service status, and restarts
 services only after the on-call engineer approves.
 
-It is built with LangGraph and LangChain and uses local embeddings. It runs on Claude through either the
-Anthropic API or the Claude Code CLI, and one configuration setting switches between them. Engineers use
-it through a React web app backed by FastAPI, or from the terminal.
+It is built with LangGraph and LangChain. Hybrid search, which combines BM25 keyword matching with local
+vector embeddings, finds the runbook sections. The agent runs on Claude through either the Anthropic API or
+the Claude Code CLI, and one configuration setting switches between them. Engineers use it through a React web
+app backed by FastAPI, or from the terminal.
 
 It can monitor and restart real workloads in Kubernetes, on a local `kind` cluster or on Amazon EKS, using
 Prometheus metrics and the Kubernetes API. A simulated mode runs with Docker Compose alone. See
@@ -78,10 +80,23 @@ This section is an overview. The [design document](docs/design.md) has the full 
 
 The graph below shows what happens inside the agent:
 
-![Agent architecture: the agent node calls tools to search runbooks, read service status and restart services, on simulated or live infrastructure; each restart needs the engineer's approval, and a rejection goes back to the model](docs/diagrams/agent-architecture.svg)
+![Agent architecture: the agent node calls tools to search runbooks with Chroma and BM25, read service status and restart services, on simulated or live infrastructure; each restart needs the engineer's approval, and a rejection goes back to the model](docs/diagrams/agent-architecture.svg)
 
-It is built with LangGraph, LangChain, FastAPI, React, PostgreSQL and Chroma. For more on each part, see:
+### Hybrid runbook search
 
+During an incident, engineers paste exact text such as `OOMKilled` or `429`, and they also describe symptoms in
+their own words. Keyword search suits the first and vector search suits the second, so each query runs through both:
+
+![Runbook search: the query goes to a vector search in Chroma and a BM25 keyword search; reciprocal rank fusion merges the top 10 chunks from each, and the best 5 go to the model](docs/diagrams/runbook-search.svg)
+
+Reciprocal rank fusion merges the two result lists by position, because their scores are on different scales. The
+evaluation compares hybrid search with vectors alone and BM25 alone, to show whether the combination helps.
+
+### More detail
+
+The system is built with LangGraph, LangChain, FastAPI, React, PostgreSQL, Chroma and BM25. For more on each part, see:
+
+- [Runbook search](docs/design.md#runbook-search): the search steps, word handling and initial settings
 - [Infrastructure monitoring](docs/design.md#infrastructure-monitoring): simulated and live services
 - [Slack notifications](docs/design.md#slack-notifications): what is posted to the incident channel, and when
 - [Data model](docs/design.md#data-model) and [API](docs/design.md#api): tables, endpoints and stream events
@@ -188,7 +203,8 @@ uv run python -m oncall_copilot.rag.chain "checkout-api is slow, what should I d
 ```
 
 Without a question, the command answers three sample questions. The chain uses only the runbooks and does not check
-the live status of the services.
+the live status of the services. For now it uses vector search alone; hybrid search is task M1.7 in the
+[milestones](docs/milestones.md#m1-answer-questions-from-runbooks).
 
 ## Limitations
 
@@ -210,7 +226,6 @@ the live status of the services.
 These are ideas for after the first release. The [milestones](docs/milestones.md) cover the work up to it.
 
 - [ ] Evaluation cases taken from live faults in the `kind` cluster
-- [ ] Hybrid retrieval that combines BM25 with vector search
 - [ ] Alertmanager webhook that opens an incident automatically
 - [ ] Corrective RAG as a tool the agent can call
 - [ ] On-call schedule check, so only the engineer on duty can approve
