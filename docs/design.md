@@ -57,9 +57,9 @@ The search does these steps:
 4. Return the 5 chunks with the highest scores.
 
 **Words for BM25.** The same function divides the chunks and the queries into words. It changes the text to lower
-case and removes common English words. It keeps a name with hyphens as one word and also adds its parts. Thus,
-`checkout-api` agrees with `checkout-api` and with "checkout". BM25 also reads the heading path at the start of each
-chunk.
+case and removes common English words, but it keeps words that describe a fault, such as "down". It keeps a name with
+hyphens or underscores as one word and also adds its parts. Thus, `checkout-api` agrees with `checkout-api` and with
+"checkout". BM25 also reads the heading path at the start of each chunk.
 
 The values 10, 60 and 5 are initial values. Use only the payments cases to adjust them. Refer to
 [Comparison of the search methods](evaluation.md#comparison-of-the-search-methods).

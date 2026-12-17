@@ -15,7 +15,8 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from oncall_copilot.llm import chat_model
-from oncall_copilot.rag.chain import RagAnswer, build_answer_step, format_excerpts, open_retriever, print_answer
+from oncall_copilot.rag.chain import RagAnswer, build_answer_step, format_excerpts, print_answer
+from oncall_copilot.rag.search import open_retriever
 
 MAX_SEARCHES = 2
 NOT_COVERED = "The runbooks do not contain the answer to this question. I searched {searches} times."

@@ -203,8 +203,7 @@ uv run python -m oncall_copilot.rag.chain "checkout-api is slow, what should I d
 ```
 
 Without a question, the command answers three sample questions. The chain uses only the runbooks and does not check
-the live status of the services. For now it uses vector search alone; hybrid search is task M1.7 in the
-[milestones](docs/milestones.md#m1-answer-questions-from-runbooks).
+the live status of the services.
 
 For vague questions, use the corrective RAG workflow. It checks that the retrieved text is relevant, and searches once
 more with a better query if it is not:

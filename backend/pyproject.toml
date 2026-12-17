@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Incident-response agent that restarts services only after an engineer approves"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "bm25s>=0.3.17",
     "chromadb>=1.5.9",
     "fastembed>=0.10.0",
     "langchain-anthropic>=1.9.1",

@@ -13,11 +13,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrough
 from pydantic import BaseModel, Field
 
-from oncall_copilot.config import get_settings
 from oncall_copilot.llm import chat_model
-from oncall_copilot.rag.index import LocalEmbeddings, open_index
-
-CHUNKS_PER_SEARCH = 5
+from oncall_copilot.rag.search import open_retriever
 
 PROMPT = ChatPromptTemplate(
     [
@@ -79,12 +76,6 @@ def build_answer_step(model: BaseChatModel) -> Runnable[dict, RagAnswer]:
 
 def build_rag_chain(retriever: Runnable[str, list[Document]], model: BaseChatModel) -> Runnable[str, RagAnswer]:
     return {"question": RunnablePassthrough(), "chunks": retriever} | build_answer_step(model)
-
-
-def open_retriever() -> Runnable[str, list[Document]]:
-    """Return the search of the runbook index that the settings select."""
-    index = open_index(get_settings().runbook_index_dir, LocalEmbeddings())
-    return index.as_retriever(search_kwargs={"k": CHUNKS_PER_SEARCH})
 
 
 def format_excerpts(chunks: list[Document]) -> str:

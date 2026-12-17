@@ -9,6 +9,7 @@ import pytest
     "module",
     [
         "oncall_copilot",
+        "bm25s",
         "chromadb",
         "fastembed",
         "langchain_anthropic",
