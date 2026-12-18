@@ -15,7 +15,7 @@ passes.
 |---|---|---|---|
 | [M0](#m0-complete-the-design) | The design has no open questions that block the code | None | Done |
 | [M1](#m1-answer-questions-from-runbooks) | The app answers questions from the runbooks, with citations | None | In progress |
-| [M2](#m2-agent-with-approval) | The agent restarts a simulated service after an approval | M0, M1 | Not started |
+| [M2](#m2-agent-with-approval) | The agent restarts a simulated service after an approval | M0, M1 | In progress |
 | [M3](#m3-evaluation-harness) | The harness gives scores for the payments cases | M2 | Not started |
 | [M4](#m4-api-and-sign-in) | The API streams the agent and enforces the roles | M2 | Not started |
 | [M5](#m5-web-app) | An engineer can complete an incident in the browser | M4 | Not started |
@@ -59,7 +59,7 @@ exact term, such as `OOMKilled`, and for a symptom in different words.
 
 ## M2: Agent with approval
 
-- [ ] **M2.1** Create the PostgreSQL schema with Alembic migrations and add the sample services.
+- [x] **M2.1** Create the PostgreSQL schema with Alembic migrations and add the sample services.
 - [ ] **M2.2** Build `InfrastructureProvider` with the simulated implementation.
 - [ ] **M2.3** Build the tools for runbook search, service status and restart.
 - [ ] **M2.4** Build the agent as a `StateGraph` with the PostgreSQL checkpointer and `interrupt()`.

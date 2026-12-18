@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     claude_code_oauth_token: SecretStr | None = None
     runbook_index_dir: Path = Path("data/runbook-index")
+    database_url: SecretStr | None = None  # secret, because it contains the password
 
 
 @lru_cache

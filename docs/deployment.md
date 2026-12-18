@@ -36,7 +36,7 @@ the file, copy `.env.example`.
 | `ANTHROPIC_API_KEY` | none | Gives the API key. Mandatory when `LLM_PROVIDER=anthropic` |
 | `CLAUDE_CODE_OAUTH_TOKEN` | none | Gives the subscription token. Mandatory when `LLM_PROVIDER=claude-code`, unless the Claude Code CLI on the same computer is signed in |
 | `RUNBOOK_INDEX_DIR` | `data/runbook-index` | Gives the folder of the runbook index. A relative path starts at the working directory |
-| `DATABASE_URL` | set by each deployment | Gives the PostgreSQL connection string |
+| `DATABASE_URL` | set by each deployment | Gives the PostgreSQL connection string, such as `postgresql://user:password@host:5432/database` |
 | `APP_URL` | `http://localhost:3000` | Gives the public address for sign-in redirects and `Origin` checks |
 | `OIDC_ISSUER_URL` | local Keycloak | Gives the address of the identity provider |
 | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | local Keycloak client | Give the credentials of this app at the identity provider |

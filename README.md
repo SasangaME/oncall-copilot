@@ -183,6 +183,27 @@ uv run pytest
 
 uv installs Python 3.13 and the locked dependencies. The same tests run on each pull request.
 
+The database tests are skipped unless you give them a PostgreSQL server. Each run creates its own temporary databases
+there and deletes them, so your data does not change:
+
+```bash
+docker compose up -d --wait postgres
+TEST_DATABASE_URL=postgresql://oncall:oncall@localhost:5432/oncall uv run pytest
+```
+
+### Create the database
+
+Copy `DATABASE_URL` from `.env.example` to your `.env`. Then run these commands from `backend/` to start PostgreSQL,
+create the tables and add the sample services:
+
+```bash
+docker compose up -d --wait postgres
+uv run alembic upgrade head
+```
+
+After you change `db/models.py`, create a migration with `uv run alembic revision --autogenerate --rev-id 0003 -m
+"what changed"`, with the next free number. Examine the file before you use it: Alembic does not find every change.
+
 ### Build the runbook index
 
 From `backend/`, run this command again after each change to a runbook:
