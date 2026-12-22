@@ -75,7 +75,7 @@ implementation of this interface.
 |---|---|---|
 | Metrics | Sample values in PostgreSQL | Prometheus: latency, error rate, memory and evictions |
 | Workload state | Sample values in PostgreSQL | Kubernetes API: readiness, crash reason and recent logs |
-| Restart | Changes a database record | Does a rolling restart of the Deployment |
+| Restart | Applies the sample values for after a restart. These values can also change a different service | Does a rolling restart of the Deployment |
 | After a restart | Reports the new record | Waits for the end of the rollout, then reads the metrics again |
 
 The demo workloads are small versions of `checkout-api` and `payments-worker`. There is also a real Redis

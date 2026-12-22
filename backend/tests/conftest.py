@@ -27,10 +27,13 @@ def empty_database() -> Iterator[Engine]:
 
 @pytest.fixture(scope="session")
 def migrated_database() -> Iterator[Engine]:
-    for engine in _new_database():
-        with engine.connect() as connection:
-            command.upgrade(alembic_config(connection), "head")
-        yield engine
+    yield from _new_migrated_database()
+
+
+@pytest.fixture
+def own_database() -> Iterator[Engine]:
+    """A new database with all the migrations, for a test that commits its changes."""
+    yield from _new_migrated_database()
 
 
 @pytest.fixture
@@ -39,6 +42,13 @@ def db(migrated_database: Engine) -> Iterator[Connection]:
     with migrated_database.connect() as connection:
         yield connection
         connection.rollback()
+
+
+def _new_migrated_database() -> Iterator[Engine]:
+    for engine in _new_database():
+        with engine.connect() as connection:
+            command.upgrade(alembic_config(connection), "head")
+        yield engine
 
 
 def _new_database() -> Iterator[Engine]:

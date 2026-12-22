@@ -31,6 +31,7 @@ class Base(DeclarativeBase):
         list[str]: ARRAY(Text),
         list[dict[str, Any]]: JSONB,
         dict[str, float | None]: JSONB,
+        dict[str, dict[str, Any]]: JSONB,
     }
 
 
@@ -53,6 +54,9 @@ class Service(Base):
     sample_logs: Mapped[list[str]] = mapped_column(server_default=text("'{}'"))
     # The value of each metric, by name. Null shows that the metric is not available
     sample_metrics: Mapped[dict[str, float | None]] = mapped_column(server_default=text("'{}'"))
+    # The new sample values after a restart, by service: a restart can also correct a different service. Each item can
+    # have status, detail, logs and metrics. A value that is not given does not change. Null: no value changes
+    sample_restart: Mapped[dict[str, dict[str, Any]] | None]
 
 
 class Conversation(Base):

@@ -60,7 +60,7 @@ exact term, such as `OOMKilled`, and for a symptom in different words.
 ## M2: Agent with approval
 
 - [x] **M2.1** Create the PostgreSQL schema with Alembic migrations and add the sample services.
-- [ ] **M2.2** Build `InfrastructureProvider` with the simulated implementation.
+- [x] **M2.2** Build `InfrastructureProvider` with the simulated implementation.
 - [ ] **M2.3** Build the tools for runbook search, service status and restart.
 - [ ] **M2.4** Build the agent as a `StateGraph` with the PostgreSQL checkpointer and `interrupt()`.
 - [ ] **M2.5** Read the service status again after an approval.
